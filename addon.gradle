@@ -41,6 +41,42 @@ tasks.matching { it.name == 'reobfJar' }.configureEach {
     }
 }
 
+// Stage exactly the two release files. The dev JAR contains both entry points.
+tasks.register('verifyModJars', Sync) {
+    group = 'verification'
+    description = 'Check the split release JARs and stage them for distribution.'
+    dependsOn('reobfJar')
+    def prefix = 'io/github/gtnhqol/'
+    def bridgeVersion = project.property('bridgeVersion')
+    def client = file("build/libs/gtnhqol-${project.version}.jar")
+    def bridge = file("build/libs/gtnhqol-bridge-${bridgeVersion}.jar")
+    from(client) { into 'client' }
+    from(bridge) { into 'bridge' }
+    into(layout.buildDirectory.dir('verified'))
+    doFirst {
+        [client, bridge].each { jar ->
+            boolean server = jar == bridge
+            def id = server ? 'gqolbridge' : 'gtnhqol'
+            def expected = server ? bridgeVersion : project.version.toString()
+            new java.util.zip.ZipFile(jar).withCloseable { zip ->
+                ['LICENSE', 'mcmod.info', 'mixins.gtnhqol.json', 'mixins.gtnhqol.refmap.json',
+                 'assets/gtnhqol/lang/en_US.lang', 'assets/gtnhqol/lang/ru_RU.lang',
+                 prefix + 'Lang.class', prefix + 'bridge/Wire.class'].each { path ->
+                    if (!zip.getEntry(path)?.size) throw new GradleException("${jar.name} missing ${path}")
+                }
+                def mods = zip.getInputStream(zip.getEntry('mcmod.info')).withCloseable {
+                    new groovy.json.JsonSlurper().parse(it, 'UTF-8')
+                }
+                if (mods.size() != 1 || mods[0].modid != id || mods[0].version != expected)
+                    throw new GradleException("Expected ${id} ${expected} in ${jar.name}")
+                if ((zip.getEntry(prefix + 'server/ServerBridge.class') != null) != server ||
+                    (zip.getEntry(prefix + 'Qol.class') != null) == server)
+                    throw new GradleException("Wrong mod entry points in ${jar.name}")
+            }
+        }
+    }
+}
+
 if (project.hasProperty("qolSmoke")) {
     // Load only the actual ChestSlot in a test-only class loader. Do not install TConstruct in the dev pack.
     def tinkers = configurations.detachedConfiguration(dependencies.create("com.github.GTNewHorizons:TinkersConstruct:1.14.126-GTNH:dev"))

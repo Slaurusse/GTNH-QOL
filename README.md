@@ -1,5 +1,7 @@
 # GTNH QOL
 
+[![Build](https://github.com/Slaurusse/GTNH-QOL/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Slaurusse/GTNH-QOL/actions/workflows/build.yml?query=branch%3Amain)
+
 **English** · [Русский](README.ru.md) &nbsp; | &nbsp; [Install](#installation) · [First plan](#your-first-plan) · [Storage](#find-items-and-fluids) · [Server setup](#optional-server-bridge) · [Build](#build-and-test)
 
 GTNH QOL turns an NEI recipe into a checklist for **GregTech New Horizons 2.9.3** on Minecraft 1.7.10. Pick a target, see which materials you already have, and follow the next ingredient to a chest or a compatible machine. You can use the client on its own. An optional server bridge adds stock reports for ServerUtilities claims and team inventory tools.
@@ -15,6 +17,8 @@ GTNH QOL turns an NEI recipe into a checklist for **GregTech New Horizons 2.9.3*
 *Eight repeaters in the Forge test client. The left panel groups materials by stage. Follow the colored arrows to see where each intermediate goes. All screenshots in this guide use sample data at 2× GUI scale.*
 
 ## Installation
+
+**[Download a build](https://github.com/Slaurusse/GTNH-QOL/actions/workflows/build.yml?query=branch%3Amain)**. Sign in to GitHub, open the latest successful run on `main` and scroll to **Artifacts**. Download the client JAR for your game. Only server admins need the separate bridge JAR.
 
 | Where | File | What it provides |
 | --- | --- | --- |
@@ -134,13 +138,15 @@ Settings live in `config/gtnhqol.cfg`. Active plans are saved per player and wor
 
 ## Build and test
 
+GitHub Actions runs the unit tests on pushes and pull requests. You can also start a build from **Actions → Build → Run workflow**. The `verifyModJars` task runs `reobfJar`, checks each JAR's entry point, version, license and language files, and stages the installable files under `build/verified/`. The graphical Forge checks below run separately.
+
 The project uses the included Gradle wrapper, JDK 25 for the build and Java 8 bytecode for the mod. Dependencies are pinned in [dependencies.gradle](dependencies.gradle).
 
 ```powershell
-.\gradlew.bat test reobfJar
+.\gradlew.bat test verifyModJars
 ```
 
-On Linux or macOS run `./gradlew test reobfJar`. Both installable JARs appear under `build/libs/`. Avoid installing the `-dev` JAR.
+On Linux or macOS run `./gradlew test verifyModJars`. Both installable JARs also appear under `build/libs/`. Avoid installing the `-dev` JAR.
 
 Run `./gradlew -PqolSmoke runClient` for the isolated Forge checks. Optional `-PqolFindItJar=<path>` and `-PqolGregTechJar=<path>` enable extra checks with local mod JARs. The client renders sample plans and chests and saves screenshots under `run/client/screenshots/`. Check the log for `QOL_MUI_PASSED` and absence of `QOL_SMOKE_FAILED`. These checks do not connect to a live server.
 
