@@ -18,7 +18,7 @@ GTNH QOL turns an NEI recipe into a checklist for **GregTech New Horizons 2.9.3*
 
 ## Installation
 
-**[Download a build](https://github.com/Slaurusse/GTNH-QOL/actions/workflows/build.yml?query=branch%3Amain)**. Sign in to GitHub, open the latest successful run on `main` and scroll to **Artifacts**. Download the client JAR for your game. Only server admins need the separate bridge JAR.
+**[Download the latest release](https://github.com/Slaurusse/GTNH-QOL/releases/latest)**. Under **Assets**, download the client JAR for your game. Only server admins need the separate bridge JAR. Each release links to the commits and changes since the previous version.
 
 | Where | File | What it provides |
 | --- | --- | --- |
@@ -138,6 +138,8 @@ Settings live in `config/gtnhqol.cfg`. Active plans are saved per player and wor
 
 ## Build and test
 
+For development builds, sign in to GitHub, open a successful [Actions run](https://github.com/Slaurusse/GTNH-QOL/actions/workflows/build.yml?query=branch%3Amain) and scroll to **Artifacts**.
+
 GitHub Actions runs the unit tests on pushes and pull requests. You can also start a build from **Actions → Build → Run workflow**. The `verifyModJars` task runs `reobfJar`, checks each JAR's entry point, version, license and language files, and stages the installable files under `build/verified/`. The graphical Forge checks below run separately.
 
 The project uses the included Gradle wrapper, JDK 25 for the build and Java 8 bytecode for the mod. Dependencies are pinned in [dependencies.gradle](dependencies.gradle).
@@ -149,6 +151,10 @@ The project uses the included Gradle wrapper, JDK 25 for the build and Java 8 by
 On Linux or macOS run `./gradlew test verifyModJars`. Both installable JARs also appear under `build/libs/`. Avoid installing the `-dev` JAR.
 
 Run `./gradlew -PqolSmoke runClient` for the isolated Forge checks. Optional `-PqolFindItJar=<path>` and `-PqolGregTechJar=<path>` enable extra checks with local mod JARs. The client renders sample plans and chests and saves screenshots under `run/client/screenshots/`. Check the log for `QOL_MUI_PASSED` and absence of `QOL_SMOKE_FAILED`. These checks do not connect to a live server.
+
+### Publishing a release
+
+Push a tag named `vX.Y.Z` that matches `modVersion` in `gradle.properties`. After the tests pass, Actions publishes the two verified JARs to [Releases](https://github.com/Slaurusse/GTNH-QOL/releases). The bridge keeps its own version. Release notes list commits since the highest earlier stable release in the tag's history and include a comparison link. The first release lists the entire history.
 
 ## License
 

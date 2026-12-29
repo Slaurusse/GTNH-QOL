@@ -58,3 +58,42 @@ jobs:
             echo "- [Client JAR]($CLIENT_URL) — install on the client."
             echo "- [Optional bridge JAR]($BRIDGE_URL) — install on the dedicated server."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the tested client and bridge
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gtnhqol-*.jar
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: List published stable releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > published-tags.txt
+
+      - name: Check release files and list commits since the previous release
+        run: python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" < published-tags.txt > release.md
+
+      - name: Publish both JARs with the commit history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.jar --verify-tag \
+            --title "GTNH QOL $GITHUB_REF_NAME" --notes-file release.md
