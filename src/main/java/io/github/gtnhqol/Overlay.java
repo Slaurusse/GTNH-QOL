@@ -435,7 +435,7 @@ final class Overlay {
             if (p.inputs > 0) HudInputs.row(s, x + w, top, p.inputs, height);
             right("" + (index + 1), x + 18, top + (height - 9) / 2, current ? GOOD : DIM);
             item(s.output.itemStack, x + 21, top + (height - 17) / 2);
-            String qty = number(s.have) + "/" + number(s.want);
+            String qty = number(s.displayedHave()) + "/" + number(s.want);
             fit(Plan.label(s.output.itemStack), x + 41, nameY, w - 51 - width(qty), TEXT);
             right(
                     qty,
@@ -457,7 +457,7 @@ final class Overlay {
                         detailY,
                         w - 47,
                         current ? GOOD : DIM);
-            else if (s.toCollect() > 0)
+            else if (s.toCollect() > 0 && !s.waitingForOutput())
                 fit(
                         (Lang.t("client.take") + " ") + s.toCollect(),
                         left,
@@ -486,8 +486,7 @@ final class Overlay {
                 }
                 String runs = "×" + number(s.runs);
                 String caption = selected == null ? icon.prefix() + s.machine() : selected.name;
-                if (s.loadedRuns > 0)
-                    runs = Lang.t("machine_load.loaded") + " " + s.loadedRuns + "/" + s.runs;
+                if (s.loadedRuns > 0) runs = s.loadStatus();
                 if (s.workbench) {
                     String key = CraftHint.shortcut(Client.Action.CRAFT.key);
                     caption =
@@ -501,7 +500,10 @@ final class Overlay {
             rect(
                     x + 41,
                     barY,
-                    (int) ((w - 48) * Math.min(1d, s.have / (double) Math.max(1, s.want))),
+                    (int)
+                            ((w - 48)
+                                    * Math.min(
+                                            1d, s.displayedHave() / (double) Math.max(1, s.want))),
                     1,
                     GOOD);
         }

@@ -465,7 +465,7 @@ final class Panel {
                                     x + 8,
                                     top + 4,
                                     step.output.getStackSize());
-                            String qty = number(step.have) + "/" + number(step.want);
+                            String qty = number(step.displayedHave()) + "/" + number(step.want);
                             fit(
                                     Plan.label(step.output.itemStack),
                                     x + 31,
@@ -483,7 +483,8 @@ final class Panel {
                                                             : p.extra.contains(step.id)
                                                                     ? ("  " + Lang.t("panel.auto"))
                                                                     : "");
-                            if (step.pickup > 0)
+                            if (step.waitingForOutput()) details = step.loadStatus();
+                            else if (step.pickup > 0)
                                 details =
                                         (Lang.t("overlay.take") + " ")
                                                 + step.pickup

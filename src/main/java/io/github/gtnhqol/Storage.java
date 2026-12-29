@@ -190,10 +190,8 @@ final class Storage {
             from = matching(keys).values();
         } else from = known().values();
         for (Box b : from)
-            if (!b.hintOnly && !attached(b) && !Settings.isLoot(b)) {
-                for (BookmarkItem item : b.contents)
-                    if (plan == null || !plan.machines.reserved(b, item.itemStack)) items.add(item);
-            }
+            if (!b.hintOnly && !attached(b) && !Settings.isLoot(b))
+                items.addAll(plan == null ? b.contents : plan.machines.unreserved(b).contents);
         return items;
     }
 

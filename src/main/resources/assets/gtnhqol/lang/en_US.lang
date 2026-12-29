@@ -604,5 +604,6 @@ ui.gtnhqol.loot.unknown=Loot storage · no data
 ui.gtnhqol.loot.take=From loot storage
 ui.gtnhqol.loot.added=Loot storage added
 ui.gtnhqol.machine_load.loaded=Loaded
+ui.gtnhqol.machine_load.waiting=Awaiting output
 ui.gtnhqol.machine_load.reset=Cleared tracked machine inputs. The plan is unchanged.
 ui.gtnhqol.team.packed=In backpacks

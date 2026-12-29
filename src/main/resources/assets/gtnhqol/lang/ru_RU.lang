@@ -604,5 +604,6 @@ ui.gtnhqol.loot.unknown=Для лута · нет данных
 ui.gtnhqol.loot.take=Из лута
 ui.gtnhqol.loot.added=Хранилище для лута добавлено
 ui.gtnhqol.machine_load.loaded=Загружено
+ui.gtnhqol.machine_load.waiting=Всё загружено
 ui.gtnhqol.machine_load.reset=Учёт загрузки сброшен. План сохранён.
 ui.gtnhqol.team.packed=В рюкзаках

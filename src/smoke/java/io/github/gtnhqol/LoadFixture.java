@@ -48,6 +48,103 @@ final class LoadFixture {
         throw new AssertionError("Reservation did not settle");
     }
 
+    private static Plan.Step find(Plan plan, Recipe recipe) {
+        return plan.steps.stream().filter(s -> s.id.equals(recipe.getRecipeId())).findFirst().get();
+    }
+
+    private static void recalcStored(Plan p, Storage storage, ItemStack... items) {
+        for (int i = 0; i < 5; i++) {
+            p.update(
+                    PlanStock.combined(stock(items), Collections.emptyList(), p.machines),
+                    storage.available(p));
+            if (!p.machines.reconcile(p)) {
+                storage.assign(p);
+                return;
+            }
+        }
+        throw new AssertionError("Bender reservations did not settle");
+    }
+
+    private static ItemStack plate(int n) {
+        return new ItemStack(Items.gold_ingot, n);
+    }
+
+    // 16 gears, 4 rods and 4 plates each. Six rods already held.
+    private static void twoStacks() {
+        Recipe gear =
+                Recipe.of(
+                        Collections.singletonList(new ItemStack(Items.compass)),
+                        "Верстак",
+                        Arrays.asList(plate(4), new ItemStack(Items.stick, 4)));
+        Recipe plates =
+                Recipe.of(
+                        Collections.singletonList(plate(1)),
+                        "gt.recipe.metalbender",
+                        Collections.singletonList(metal(1)));
+        Recipe rods =
+                Recipe.of(
+                        Collections.singletonList(new ItemStack(Items.stick)),
+                        "Верстак",
+                        Collections.singletonList(metal(1)));
+        Recipe ingots =
+                Recipe.of(
+                        Collections.singletonList(metal(1)),
+                        "Furnace",
+                        Collections.singletonList(ore(1)));
+        List<BookmarkItem> entries = Plan.make(gear, 16);
+        for (Recipe r : Arrays.asList(rods, plates, ingots)) entries.addAll(Plan.make(r, 0));
+        Plan p = new Plan("test", entries, Collections.emptySet());
+        Storage storage = new Storage();
+        Storage.Box box = new Storage.Box();
+        box.chest = false;
+        box.x = box.x2 = 30;
+        ItemStack sticks = new ItemStack(Items.stick, 6);
+        recalcStored(p, storage, sticks, metal(128));
+        assertTrue(find(p, plates).runs == 64 && find(p, rods).runs == 58);
+        p.machines.begin(box, find(p, plates), new ItemStack[] {sticks, metal(64), metal(64)});
+        p.machines.observe(
+                new ItemStack[] {sticks, null, metal(64)}, Collections.singletonList(metal(63)));
+        p.machines.observe(
+                new ItemStack[] {sticks, null, null}, Arrays.asList(metal(63), metal(64)));
+        box.contents.addAll(stock(metal(64), metal(63), plate(1)));
+        storage.remember(box);
+        recalcStored(p, storage, sticks);
+        Plan.Step step = find(p, plates);
+        assertTrue(step.runs == 63 && step.loadedRuns == 63 && step.pickup == 1);
+        assertTrue(
+                step.waitingForOutput()
+                        && step.displayedHave() == 1
+                        && StepDemand.parts(step).isEmpty());
+        assertTrue(find(p, ingots).runs == 0 && find(p, ingots).pickup == 58);
+        assertTrue(
+                storage.active.stream()
+                        .anyMatch(
+                                b ->
+                                        b.take.stream()
+                                                .anyMatch(
+                                                        t ->
+                                                                Plan.same(t.stack, metal(1))
+                                                                        && t.count == 58)));
+        assertTrue(
+                box.contents.get(0).getStackSize() == 64
+                        && box.contents.get(1).getStackSize() == 63);
+        p.machines.close();
+        p.machines.begin(box, step, new ItemStack[] {sticks, null});
+        box.contents.clear();
+        box.contents.addAll(stock(metal(63), plate(1)));
+        p.machines.observe(new ItemStack[] {sticks, metal(64)}, Arrays.asList(metal(63), plate(1)));
+        recalcStored(p, storage, sticks, metal(64));
+        assertTrue(find(p, plates).loadedRuns == 63 && find(p, ingots).runs == 0);
+        assertTrue(find(p, ingots).pickup == 0 && find(p, rods).runs == 58);
+        box.contents.clear();
+        box.contents.addAll(stock(plate(64)));
+        recalcStored(p, storage, sticks, metal(64));
+        step = find(p, plates);
+        assertTrue(!step.waitingForOutput() && step.runs == 0 && step.toCollect() == 64);
+        assertTrue(!p.machines.reserved(box, metal(1)));
+        System.out.println("QOL_BENDER_TWO_STACKS_SHARED_INGOTS_AND_WITHDRAWAL_PASSED");
+    }
+
     static void check() {
         boolean smart = SMART.on,
                 track = TRACK.on,
@@ -60,6 +157,7 @@ final class LoadFixture {
             TRACK.on = SEARCH.on = SMART.on = true;
             BaseLink.INSTANCE.full = false;
             Client.station = null;
+            twoStacks();
             Plan p = smelt();
             recalc(p, ore(8));
             Storage.Box furnace = new Storage.Box();

@@ -978,6 +978,7 @@ final class RecipeBoard extends GuiScreen {
                                         : n.target
                                                 ? Lang.t("recipe_board.plan_goal")
                                                 : Lang.t("recipe_board.remaining");
+        if (n.live != null && n.live.waitingForOutput()) status = n.live.loadStatus();
         int fill =
                 (int)
                         ((WIDTH - 10)

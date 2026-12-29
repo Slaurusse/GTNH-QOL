@@ -15,7 +15,7 @@ final class MachineLoads {
     private static final class Feed {
         final ItemStack stack;
         final long once;
-        long count, awaiting, lastVisible;
+        long count, awaiting, lastVisible, surplus;
         int deadline;
 
         Feed(ItemStack item, long perRun) {
@@ -69,6 +69,17 @@ final class MachineLoads {
         Plan.Step step = plan.current();
         if (step == null || !WorkRoute.accepts(box, step)) {
             step = null;
+            // Going back for spare inputs can happen after the HUD changed to a different step.
+            for (Load load : loads) {
+                if (!load.box.key().equals(box.key())) continue;
+                for (Plan.Step candidate : plan.sequence)
+                    if (load.recipe.equals(candidate.id) && WorkRoute.accepts(box, candidate)) {
+                        if (step != null) return;
+                        step = candidate;
+                    }
+            }
+        }
+        if (step == null) {
             for (Plan.Step candidate : plan.sequence) {
                 if (!WorkRoute.accepts(box, candidate)) continue;
                 if (step != null) return; // Several possible recipes, no explicit choice.
@@ -175,18 +186,24 @@ final class MachineLoads {
         }
         job.stamp = Client.tick;
         if (delta < 0) {
+            // Taking back an extra stack must not cancel the stack left in the machine.
+            long returned = Math.min(-delta, feed.surplus);
+            feed.surplus -= returned;
+            delta += returned;
             long before = feed.count;
             feed.count = Math.max(0, before + Math.min(0, delta + feed.awaiting));
             feed.awaiting = Math.max(0, feed.awaiting + delta);
-            return before != feed.count;
+            return before != feed.count || returned > 0;
         }
         long room = job.runs * once;
         for (Load other : loads)
             if (other.recipe.equals(job.recipe))
                 for (Feed used : other.items) if (Plan.same(stack, used.stack)) room -= used.count;
+        long excess = Math.max(0, feed.awaiting + delta - Math.max(0, room));
+        feed.surplus += excess;
         feed.awaiting = Math.max(0, Math.min(room, feed.awaiting + delta));
         feed.deadline = Client.tick + 20;
-        return confirm(feed, visible);
+        return confirm(feed, visible) || excess > 0;
     }
 
     private static boolean confirm(Feed feed, long visible) {
@@ -222,17 +239,36 @@ final class MachineLoads {
     }
 
     Storage.Box unreserved(Storage.Box box) {
-        if (loads.isEmpty()) return box;
-        Storage.Box filtered = null;
-        for (BookmarkItem item : box.contents)
-            if (reserved(box, item.itemStack)) {
-                if (filtered == null) {
-                    filtered = box.location();
-                    filtered.contents.addAll(box.contents);
-                }
-                filtered.contents.remove(item);
+        if (loads.isEmpty() || box.contents.isEmpty()) return box;
+        // A report may list several slots of the same item. Subtract the reservation
+        // exactly once across them and expose the remainder only as a physical pickup.
+        Map<String, Long> held = null;
+        for (Load job : loads) {
+            if (!job.box.key().equals(box.key())) continue;
+            for (Feed f : job.items) {
+                if (f.count <= 0) continue;
+                if (held == null) held = new HashMap<>();
+                held.merge(Plan.key(f.stack), f.count, Long::sum);
             }
-        return filtered == null ? box : filtered;
+        }
+        if (held == null) return box;
+        Storage.Box filtered = box.location();
+        for (BookmarkItem item : box.contents) {
+            String key = Plan.key(item.itemStack);
+            long reserved = held.getOrDefault(key, 0L);
+            if (reserved == 0) {
+                filtered.contents.add(item);
+                continue;
+            }
+            long amount = item.getStackSize();
+            held.put(key, Math.max(0, reserved - amount));
+            if (amount > reserved) {
+                ItemStack rest = item.itemStack.copy();
+                rest.stackSize = (int) Math.min(Integer.MAX_VALUE, amount - reserved);
+                filtered.contents.add(BookmarkItem.of(-60, rest));
+            }
+        }
+        return filtered;
     }
 
     void addTo(List<ItemStack> stock) {

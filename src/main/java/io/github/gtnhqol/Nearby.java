@@ -68,7 +68,7 @@ final class Nearby {
                 continue;
             }
             if (SMART.on && Recipes.grid(step.id)) continue;
-            if (step.runs <= 0) continue;
+            if (step.runs <= 0 || step.waitingForOutput()) continue;
             if ((step == current || !p.targets.containsKey(step.id))
                     && step.remaining() > step.pickup) add(step.output.itemStack);
             for (Plan.Need need : step.materials)

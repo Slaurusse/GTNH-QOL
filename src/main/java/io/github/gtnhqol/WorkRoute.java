@@ -69,7 +69,7 @@ final class WorkRoute {
         if (step == null
                 || step.material != null
                 || step.runs <= 0
-                || step.pickup > 0
+                || step.pickup > 0 && !step.waitingForOutput()
                 || !step.shortages.isEmpty()) return null;
         // When browsing ahead, a producer may still have its previous batch in progress.
         for (codechicken.nei.bookmark.BookmarkItem source : step.producers.values())

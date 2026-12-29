@@ -21,7 +21,8 @@ final class StepDemand {
     }
 
     static List<Part> parts(Plan.Step step) {
-        if (step == null || step.workbench || step.remaining() == 0) return Collections.emptyList();
+        if (step == null || step.workbench || step.waitingForOutput() || step.remaining() == 0)
+            return Collections.emptyList();
         List<Part> result = new ArrayList<>();
         result.add(new Part(step.output, step.remaining(), step.toCollect(), true));
         // Smart mode already lists missing materials as separate HUD steps.

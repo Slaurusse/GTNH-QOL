@@ -3,6 +3,6 @@
   "name": "GTNH QOL",
   "license": "GPL-3.0-only",
   "description": "NEI crafting plans, resource tracking and navigation for GTNH. Open /gqol for settings.",
-  "version": "0.3.12", "mcversion": "1.7.10",
+  "version": "0.3.13", "mcversion": "1.7.10",
   "authorList": ["GTNH QOL"], "dependencies": []
 }]

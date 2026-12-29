@@ -107,6 +107,23 @@ final class Plan {
             return material == null ? pickup : material.located;
         }
 
+        // A partial output is real, but does not require a separate trip for every plate.
+        // Keep full-stack pickups actionable to avoid blocking the output slot.
+        boolean waitingForOutput() {
+            return runs > 0
+                    && loadedRuns == runs
+                    && pickup < Math.max(1, output.itemStack.getMaxStackSize());
+        }
+
+        long displayedHave() {
+            return loadedRuns > 0 ? Math.min(want, have + pickup) : have;
+        }
+
+        String loadStatus() {
+            if (waitingForOutput()) return Lang.t("machine_load.waiting");
+            return Lang.t("machine_load.loaded") + " " + loadedRuns + "/" + runs;
+        }
+
         long remaining() {
             return Math.max(0, want - have);
         }
@@ -671,14 +688,8 @@ final class Plan {
                     + lootPickup.toCollect()
                     + " · "
                     + label(lootPickup.output.itemStack);
-        if (step != null && step.loadedRuns > 0)
-            return Lang.t("machine_load.loaded")
-                    + " "
-                    + step.loadedRuns
-                    + "/"
-                    + step.runs
-                    + " · "
-                    + label(step.output.itemStack);
+        if (step != null && step.loadedRuns > 0 && (step.waitingForOutput() || step.pickup == 0))
+            return step.loadStatus() + " · " + label(step.output.itemStack);
         if (toolNotice != null) return toolNotice.summary();
         if (step == null) {
             if (complete) return Lang.t("options.done");
