@@ -682,12 +682,6 @@ final class Plan {
 
     String currentHint() {
         Step step = current();
-        if (lootPickup != null)
-            return Lang.t("loot.take")
-                    + " "
-                    + lootPickup.toCollect()
-                    + " · "
-                    + label(lootPickup.output.itemStack);
         if (step != null && step.loadedRuns > 0 && (step.waitingForOutput() || step.pickup == 0))
             return step.loadStatus() + " · " + label(step.output.itemStack);
         if (toolNotice != null) return toolNotice.summary();

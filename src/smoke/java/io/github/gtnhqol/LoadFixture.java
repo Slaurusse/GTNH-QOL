@@ -269,8 +269,11 @@ final class LoadFixture {
             storage.assign(p);
             assertTrue(p.current().material == null && p.lootPickup.toCollect() == 5);
             assertTrue(real.get(0).getStackSize() == 3 && storage.demand.boxes.size() == 1);
+            assertTrue(
+                    storage.demand.nearest(b -> 1) == null && WorkRoute.action(p) == p.current());
             storage.assign(p);
             assertTrue(storage.demand.boxes.size() == 1);
+            assertTrue(storage.demand.nearest(b -> 1) == null);
             Station station = new Station(null);
             TileEntityChest tile = new TileEntityChest();
             tile.xCoord = 18;

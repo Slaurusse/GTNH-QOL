@@ -50,7 +50,7 @@ final class WorkRoute {
     }
 
     static Plan.Step action(Plan p) {
-        if (p == null || p.complete || p.lootPickup != null) return null;
+        if (p == null || p.complete) return null;
         // A hidden tool for a later bench operation cannot block a ready machine.
         // ToolNotice already checks the inputs of the active branch.
         Plan.Step step = p.current();

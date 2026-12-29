@@ -547,7 +547,6 @@ final class Storage {
         for (Box b : boxes) if (!b.take.isEmpty()) active.add(b);
         step = p.current();
         if (p.lootPickup != null) {
-            step = p.lootPickup;
             for (Box box : p.lootPlaces) {
                 Box shown = box.location();
                 shown.take.addAll(box.take);

@@ -52,7 +52,7 @@ final class Nearby {
 
     void collect(Plan p) {
         wanted.clear();
-        Plan.Step current = p.lootPickup != null ? p.lootPickup : p.current();
+        Plan.Step current = p.current();
         if (current == null) return;
         if (STEP_SEARCH.on) {
             for (StepDemand.Part part : StepDemand.parts(current))

@@ -48,12 +48,20 @@ final class StepDemand {
     void update(Plan.Step step, List<Storage.Box> active) {
         clear();
         List<Part> parts = parts(step);
-        if (parts.isEmpty()) return;
+        if (parts.isEmpty() && Settings.loot.isEmpty()) return;
         long[] remaining = new long[parts.size()];
         for (int i = 0; i < parts.size(); i++) remaining[i] = parts.get(i).located;
         // Exact reservations are already in pickup order. A presence-only result
         // is useful for navigation, but never satisfies a quantity.
         for (Storage.Box box : active) {
+            // Loot is already part of project stock. Its current recipe card is
+            // visible even for a folded bench step, but is never an automatic stop.
+            boolean loot = Settings.isLoot(box);
+            if (loot && box.take.stream().anyMatch(p -> p.count > 0)) {
+                boxes.add(box);
+                continue;
+            }
+            if (parts.isEmpty()) continue;
             Storage.Box shown = null;
             int rank = Integer.MAX_VALUE;
             for (Storage.Pickup pickup : box.take) {
@@ -79,7 +87,7 @@ final class StepDemand {
             }
             if (shown != null) {
                 boxes.add(shown);
-                ranks.put(shown, rank);
+                if (!loot) ranks.put(shown, rank);
                 if (Settings.Flag.MOST_STOCK.on)
                     for (BookmarkItem item : box.contents)
                         for (Storage.Pickup pick : shown.take)
@@ -96,8 +104,8 @@ final class StepDemand {
         int bestRank = Integer.MAX_VALUE;
         double closest = Double.POSITIVE_INFINITY;
         for (Storage.Box box : boxes) {
-            int rank = ranks.get(box);
-            if (rank > bestRank) continue;
+            Integer rank = ranks.get(box);
+            if (rank == null || rank > bestRank) continue;
             double d = distance.applyAsDouble(box);
             int stock =
                     Settings.Flag.MOST_STOCK.on && best != null

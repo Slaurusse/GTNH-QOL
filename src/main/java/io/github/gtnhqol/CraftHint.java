@@ -236,7 +236,13 @@ final class CraftHint {
                 && (plan.toolNotice.recipe == null || plan.toolNotice.cost != null))
             return plan.toolNotice.title();
         if (probe.ready != null) return null;
-        if (plan.lootPickup != null) return plan.currentHint();
+        // Only explain what to bring when NEI cannot craft from the open slots.
+        if (plan.lootPickup != null)
+            return Lang.t("loot.take")
+                    + " "
+                    + plan.lootPickup.toCollect()
+                    + " · "
+                    + Plan.label(plan.lootPickup.output.itemStack);
         return probe.reason(plan);
     }
 

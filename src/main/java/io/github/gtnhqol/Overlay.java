@@ -63,19 +63,22 @@ final class Overlay {
         return COLORS[Math.floorMod(b.x * 13 + b.z * 31 + b.y, COLORS.length)];
     }
 
+    Storage.Box routeTarget() {
+        // A deliberate HUD search temporarily takes priority. The normal route resumes on expiry.
+        if (BaseLink.INSTANCE.pin != null) return BaseLink.INSTANCE.pin;
+        HudSearch focus = Client.store.nearby.focus;
+        if (ROUTE.on && SEARCH.on && TRACK.on) {
+            if (focus != null) return focus.preferred(Overlay::reachable);
+            Storage.Box pickup = Client.store.demand.nearest(Overlay::reachable);
+            if (pickup != null) return pickup;
+        }
+        return focus == null ? work.target() : null;
+    }
+
     void world(float partial) {
         points.clear();
         pointer = null;
-        // A deliberate HUD search temporarily takes priority. The normal route resumes on expiry.
-        destination = BaseLink.INSTANCE.pin;
-        HudSearch focus = Client.store.nearby.focus;
-        if (destination == null && ROUTE.on && SEARCH.on && TRACK.on) {
-            destination =
-                    focus == null
-                            ? Client.store.demand.nearest(Overlay::reachable)
-                            : focus.preferred(Overlay::reachable);
-        }
-        if (destination == null && focus == null) destination = work.target();
+        destination = routeTarget();
         if (destination == null) trail.clear();
         if (mc.renderViewEntity == null
                 || (destination == null
@@ -345,14 +348,16 @@ final class Overlay {
         int x = p.x, y = p.y, w = p.w, h = p.h, c = color(b);
         card(x, y, w, h, BG);
         marker(x, y, h, c);
-        fit(b.name, x + 8, y + 6, w - 53, TEXT);
-        right(
+        String label =
                 b.take.stream().anyMatch(a -> a.count == 0)
                         ? Lang.t("overlay.found")
-                        : Lang.t("craft_hint.take"),
-                x + w - 7,
-                y + 6,
-                c);
+                        : Settings.isLoot(b)
+                                        && b != BaseLink.INSTANCE.pin
+                                        && Client.store.nearby.focus == null
+                                ? Lang.t("loot.tab")
+                                : Lang.t("craft_hint.take");
+        fit(b.name, x + 8, y + 6, w - 20 - width(label), TEXT);
+        right(label, x + w - 7, y + 6, c);
         fit(
                 b.x
                         + ", "

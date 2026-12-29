@@ -22,7 +22,7 @@ GTNH QOL turns an NEI recipe into a checklist for **GregTech New Horizons 2.9.3*
 
 | Where | File | What it provides |
 | --- | --- | --- |
-| Client | `gtnhqol-0.3.13.jar` | NEI plans, crafting assistance, local storage search and navigation |
+| Client | `gtnhqol-0.3.14.jar` | NEI plans, crafting assistance, local storage search and navigation |
 | Dedicated server, optional | `gtnhqol-bridge-0.3.7.jar` | Claim-wide stock reports and team features with ServerUtilities |
 
 1. Close the game and put the client JAR in the instance's `mods` directory. Replace older versions of the same mod. If you have the source tree, [build the JARs](#build-and-test) first.
@@ -98,6 +98,7 @@ Open **/gqol → Base resources**. This works even without a plan. Search by nam
 Open **Base resources → Storage → Loot storage**. Click a row to toggle it, or use **Select in world** and left click the block. Right click cancels. The list is saved per server or single-player world and dimension. Mark only containers you use for this work. Adding a container to the blacklist removes its loot designation.
 
 - A marked chest contributes its known contents to the plan, including reusable tools and finished items. Three ingots in your inventory and five in the chest count as eight. In compatibility mode, open the chest once or use a synchronized view. A FindIt location alone supplies no count.
+- QOL highlights loot storage used by the current recipe. The automatic arrow stays on the workbench or machine. To navigate directly to that chest, select it in **Base resources** or search for the item from the HUD.
 - A connected Tinkers’ Crafting Station uses its live side slots once. NEI can craft with those items. For a separate chest, **From loot storage** shows what to carry for the current recipe. The client cannot pull items remotely.
 - When you load a matching furnace or GregTech machine yourself, **Loaded** shows the batches already supplied. The remaining input counts account for the first batch even if it immediately disappears into the machine. Only actual outputs count as finished. Use **Ctrl + ↑ / ↓** to work on another step while you wait. Inventory refreshes preserve the manual choice.
 - **Awaiting output** means the machine has enough inputs. QOL shows the finished count and prompts you to collect when the batch finishes or a full stack is ready. Spare inputs reported in that machine stay available for other steps. Take them out before the machine uses them.

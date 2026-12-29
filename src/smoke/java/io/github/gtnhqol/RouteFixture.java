@@ -5,6 +5,7 @@ import static io.github.gtnhqol.Settings.Flag.*;
 
 import static org.lwjgl.opengl.GL11.*;
 
+import codechicken.nei.bookmark.BookmarkItem;
 import codechicken.nei.recipe.Recipe;
 
 import net.minecraft.block.Block;
@@ -209,7 +210,7 @@ final class RouteFixture {
             StageFixture.check(mc, size);
             ProductionFixture.check();
             HudFixture.check(mc, size);
-            WorkRoute route = new WorkRoute();
+            WorkRoute route = overlay.work;
             try {
                 machineCheck();
             } catch (ReflectiveOperationException e) {
@@ -249,6 +250,7 @@ final class RouteFixture {
                     route.target() != null
                             && route.target().x == 97
                             && Double.isFinite(Overlay.distance(route.target())));
+            lootAndBench(overlay, world, iron, red);
             BENCH_ROUTE.on = false;
             assertTrue(route.target() == null);
             BENCH_ROUTE.on = true;
@@ -277,6 +279,56 @@ final class RouteFixture {
         }
         assertTrue(glGetError() == GL_NO_ERROR);
         System.out.println("QOL_ROUTE_RENDER_2X_PASSED");
+    }
+
+    private static void lootAndBench(
+            Overlay overlay, WorldClient world, ItemStack iron, ItemStack red) {
+        Storage store = Client.store;
+        Plan p = Client.plan;
+        boolean track = TRACK.on, search = SEARCH.on, route = ROUTE.on, only = STEP_CHESTS.on;
+        String id = BaseLink.INSTANCE.scope() + "/0:11:64:5";
+        boolean added = Settings.loot.add(id);
+        try {
+            TRACK.on = SEARCH.on = ROUTE.on = true;
+            store.clear();
+            world.setBlock(11, 64, 5, Blocks.chest, 3, 2);
+            Storage.Box box = store.locate(11, 64, 5);
+            box.contents.add(BookmarkItem.of(-60, iron));
+            store.remember(box);
+            List<BookmarkItem> carried = Collections.singletonList(BookmarkItem.of(-50, red));
+            List<Storage.Box> loot = store.lootBoxes();
+            assertTrue(loot.size() == 1);
+            String benchHint = p.currentHint();
+            for (boolean currentOnly : new boolean[] {true, false}) {
+                STEP_CHESTS.on = currentOnly;
+                p.update(PlanStock.combined(carried, loot, p.machines), store.available(p));
+                PlanStock.pickup(p, carried, loot);
+                store.assign(p);
+                overlay.work.tick(p);
+                assertTrue(p.lootPickup != null && p.currentHint().equals(benchHint));
+                assertTrue(store.highlighted().size() == 1);
+                Storage.Box marked = store.highlighted().get(0);
+                assertTrue(marked.x == 11 && marked.take.get(0).count == 4);
+                assertTrue(overlay.routeTarget() != null && overlay.routeTarget().x == 97);
+                BENCH_ROUTE.on = false;
+                assertTrue(overlay.routeTarget() == null);
+                BENCH_ROUTE.on = true;
+                store.nearby.focus = new HudSearch("iron", Collections.singletonList(iron));
+                store.nearby.focus.boxes.add(marked);
+                assertTrue(overlay.routeTarget() == marked);
+                store.nearby.focus = null;
+                assertTrue(overlay.routeTarget() == overlay.work.target());
+            }
+            System.out.println("QOL_LOOT_HIGHLIGHT_BENCH_ROUTE_AND_MANUAL_OVERRIDE_PASSED");
+        } finally {
+            if (added) Settings.loot.remove(id);
+            store.clear();
+            BENCH_ROUTE.on = true;
+            TRACK.on = track;
+            SEARCH.on = search;
+            ROUTE.on = route;
+            STEP_CHESTS.on = only;
+        }
     }
 
     private static void place(EntityClientPlayerMP p, double y) {
