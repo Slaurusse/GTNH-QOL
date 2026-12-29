@@ -31,7 +31,7 @@ final class WorkRoute {
     private final Map<Integer, Integer> variants = new HashMap<>();
     private Storage.Box checking;
     private String title;
-    private Storage.Box closest;
+    private Storage.Box closest, supplied;
     private int scanAt, retryAt;
     private final ArrayDeque<TileEntity> pendingTiles = new ArrayDeque<>();
     private final ArrayDeque<int[]> chunks = new ArrayDeque<>();
@@ -39,6 +39,7 @@ final class WorkRoute {
 
     void clear() {
         plan = null;
+        supplied = null;
         recipe = null;
         map = null;
         closest = null;
@@ -49,7 +50,7 @@ final class WorkRoute {
     }
 
     static Plan.Step action(Plan p) {
-        if (p == null || p.complete) return null;
+        if (p == null || p.complete || p.lootPickup != null) return null;
         // A hidden tool for a later bench operation cannot block a ready machine.
         // ToolNotice already checks the inputs of the active branch.
         Plan.Step step = p.current();
@@ -229,6 +230,42 @@ final class WorkRoute {
         }
     }
 
+    // Independent of the route toggles. A player may load another compatible machine.
+    static boolean accepts(Storage.Box box, Plan.Step step) {
+        if (step.id == null || step.runs <= 0 || Recipes.grid(step.id)) return false;
+        String handler = step.id.getHandlerName();
+        if (box.block instanceof net.minecraft.block.BlockFurnace)
+            return "codechicken.nei.recipe.FurnaceRecipeHandler".equals(handler)
+                    || "Печь".equals(handler)
+                    || "Furnace".equals(handler);
+        TileEntity tile = mc.theWorld.getTileEntity(box.x, box.y, box.z);
+        if (tile == null || !tile.getClass().getName().startsWith("gregtech.")) return false;
+        try {
+            GregTech gt = api();
+            if (!gt.base.isInstance(tile)) return false;
+            Object machine = gt.machine(tile, ((Number) gt.id.invoke(tile)).intValue());
+            if (machine == null) return false;
+            MachineRecipe r = MachineRecipe.find(step);
+            return r != null && tier(gt, machine, r.map, r.voltage, r.steamInputs, true) != INVALID;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+            return false;
+        }
+    }
+
+    private static int tier(
+            GregTech gt, Object machine, Object map, long voltage, int steamInputs, boolean steam)
+            throws ReflectiveOperationException {
+        if (!gt.bronze.isInstance(machine)) return machineTier(gt.basic, machine, map, voltage);
+        return steamTier(
+                map,
+                gt.basic.getMethod("getRecipeMap").invoke(machine),
+                voltage,
+                steamInputs,
+                gt.basic.getField("mInputSlotCount").getInt(machine),
+                gt.steel.isInstance(machine),
+                steam && Boolean.TRUE.equals(gt.basic.getMethod("isSteampowered").invoke(machine)));
+    }
+
     private void inspect(TileEntity tile) {
         if (tile == null || tile.isInvalid() || tile.getWorldObj() != mc.theWorld) return;
         double d = mc.thePlayer.getDistanceSq(tile.xCoord + .5, tile.yCoord + .5, tile.zCoord + .5);
@@ -247,21 +284,7 @@ final class WorkRoute {
                 if (m == null) return;
                 Integer tier = variants.get(variant);
                 if (tier == null) {
-                    if (gt.bronze.isInstance(m)) {
-                        tier =
-                                steamTier(
-                                        map,
-                                        gt.basic.getMethod("getRecipeMap").invoke(m),
-                                        voltage,
-                                        steamInputs,
-                                        gt.basic.getField("mInputSlotCount").getInt(m),
-                                        gt.steel.isInstance(m),
-                                        STEAM_ROUTE.on
-                                                && Boolean.TRUE.equals(
-                                                        gt.basic
-                                                                .getMethod("isSteampowered")
-                                                                .invoke(m)));
-                    } else tier = machineTier(gt.basic, m, map, voltage);
+                    tier = tier(gt, m, map, voltage, steamInputs, STEAM_ROUTE.on);
                     if (variant > 0
                             && variant < gt.registered.length
                             && gt.registered[variant] != null) variants.put(variant, tier);
@@ -427,7 +450,41 @@ final class WorkRoute {
             plan = active;
             calculation = active.calculation;
             Plan.Step step = action(active);
+            supplied = active.machines.destination(step);
             if (different || retry || step == null || !step.id.equals(recipe)) configure(step);
+        }
+        if (supplied != null
+                && MACHINE_ROUTE.on
+                && supplied.distance() <= RANGE * RANGE
+                && mc.theWorld.blockExists(supplied.x, supplied.y, supplied.z)
+                && !Settings.ignored(supplied)
+                && !Settings.machineIgnored(supplied)) {
+            Block block = mc.theWorld.getBlock(supplied.x, supplied.y, supplied.z);
+            if (supplied.block instanceof net.minecraft.block.BlockFurnace
+                    && block instanceof net.minecraft.block.BlockFurnace) {
+                if (closest == null
+                        || closest.block != block
+                        || !closest.key().equals(supplied.key()))
+                    closest =
+                            workBox(
+                                    supplied.x,
+                                    supplied.y,
+                                    supplied.z,
+                                    Lang.t("machine_icon.furnace"),
+                                    0,
+                                    0);
+                return;
+            }
+            if (block == supplied.block && map != null) {
+                checking = closest != null && closest.key().equals(supplied.key()) ? closest : null;
+                closest = null;
+                try {
+                    inspect(mc.theWorld.getTileEntity(supplied.x, supplied.y, supplied.z));
+                    if (closest != null) return;
+                } finally {
+                    checking = null;
+                }
+            }
         }
         if (recipe == null
                 || (bench ? !BENCH_ROUTE.on || title == null : !MACHINE_ROUTE.on || map == null)) {

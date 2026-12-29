@@ -280,8 +280,12 @@ public final class Client implements IContainerInputHandler, IContainerObjectHan
         hint.reset();
         FavoriteRecipes.rebind(p);
         p.pausedPlates.clear();
+        List<Storage.Box> loot = store.lootBoxes();
         for (int pass = 0; ; pass++) {
-            p.update(stock, store.available(p));
+            List<BookmarkItem> held = PlanStock.combined(stock, loot, p.machines);
+            p.update(held, store.available(p));
+            if (p.machines.reconcile(p) && pass < 32) continue;
+            PlanStock.pickup(p, stock, loot);
             store.assign(p);
             if (pass >= 32) return;
             if (!FavoriteRecipes.expand(p) && !p.pauseUnfundedPlates()) return;
@@ -573,6 +577,7 @@ public final class Client implements IContainerInputHandler, IContainerObjectHan
                             || AutoCraftingManager.processing())) queuedCraft = null;
             if (store.nearby.focus != null && !visible()) store.nearby.focus.pause();
             if (plan == null) return;
+            if (tick % 20 == 0 && plan.machines.expire()) dirty = true;
             if (ownedCraft) {
                 overlay.work.clear();
                 hint.tick();
@@ -865,7 +870,7 @@ public final class Client implements IContainerInputHandler, IContainerObjectHan
         }
 
         public String getCommandUsage(ICommandSender s) {
-            return "/gqol [on|off|clear|hide|show|route]";
+            return "/gqol [on|off|clear|hide|show|route|unload]";
         }
 
         public int getRequiredPermissionLevel() {
@@ -877,6 +882,12 @@ public final class Client implements IContainerInputHandler, IContainerObjectHan
             if (a.equals("on") || a.equals("off")) {
                 if (ENABLED.on != a.equals("on")) ENABLED.toggle();
                 message(ENABLED.on ? Lang.t("client.enabled") : Lang.t("client.disabled"));
+            } else if (a.equals("unload")) {
+                if (plan != null) {
+                    plan.machines.clear();
+                    dirty = true;
+                    message(Lang.t("machine_load.reset"));
+                }
             } else if (a.equals("route")) {
                 message(overlay.work.status());
             } else if (a.equals("clear")) {

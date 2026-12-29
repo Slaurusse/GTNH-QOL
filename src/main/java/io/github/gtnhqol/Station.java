@@ -64,15 +64,27 @@ final class Station {
     }
 
     boolean attached(Storage.Box b) {
-        for (IInventory inv : sides.keySet()) {
-            if (inv instanceof TileEntity) {
-                TileEntity te = (TileEntity) inv;
-                if (te.xCoord >= b.x
-                        && te.xCoord <= b.x2
-                        && te.yCoord == b.y
-                        && te.zCoord >= b.z
-                        && te.zCoord <= b.z2) return true;
-            }
+        for (IInventory inv : sides.keySet()) if (contains(inv, b)) return true;
+        return false;
+    }
+
+    static boolean contains(IInventory inv, Storage.Box b) {
+        if (Client.mc.thePlayer != null && Client.mc.thePlayer.dimension != b.dim) return false;
+        if (inv instanceof InventoryLargeChest
+                && Client.mc.theWorld != null
+                && Client.mc.theWorld.blockExists(b.x, b.y, b.z)) {
+            TileEntity half = Client.mc.theWorld.getTileEntity(b.x, b.y, b.z);
+            if (half instanceof IInventory
+                    && ((InventoryLargeChest) inv).isPartOfLargeChest((IInventory) half))
+                return true;
+        }
+        if (inv instanceof TileEntity) {
+            TileEntity te = (TileEntity) inv;
+            if (te.xCoord >= b.x
+                    && te.xCoord <= b.x2
+                    && te.yCoord == b.y
+                    && te.zCoord >= b.z
+                    && te.zCoord <= b.z2) return true;
         }
         return false;
     }

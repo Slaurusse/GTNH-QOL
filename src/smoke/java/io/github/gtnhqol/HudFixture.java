@@ -141,6 +141,27 @@ final class HudFixture {
             assertTrue(BlockPicker.click(0) && Settings.ignored(chest));
             Settings.exclude(chest);
             assertTrue(!Settings.ignored(chest));
+            BlockPicker.beginSelection(false, true);
+            assertTrue(BlockPicker.click(0) && Settings.isLoot(chest));
+            BaseScreen loot = new BaseScreen(null);
+            mc.displayGuiScreen(loot);
+            int x = (width - 784) / 2, y = (height - 430) / 2;
+            loot.drawScreen(0, 0, 1);
+            loot.mouseClicked(x + 307, y + 94, 0);
+            assertTrue(Settings.basePage == 6);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+            mc.entityRenderer.setupOverlayRendering();
+            loot.drawScreen(0, 0, 1);
+            ScreenShotHelper.saveScreenshot(
+                    mc.mcDataDir,
+                    "qol-loot.png",
+                    mc.displayWidth,
+                    mc.displayHeight,
+                    mc.getFramebuffer());
+            loot.mouseClicked(x + 61, y + 153, 0);
+            assertTrue(!Settings.isLoot(chest));
+            Settings.basePage = 4;
+            System.out.println("QOL_PICK_LOOT_AND_RESTORE_PASSED");
             machinePicker(mc, width, height, chest);
             System.out.println("QOL_PICK_BLACKLIST_CLICK_CANCEL_AND_RESTORE_PASSED");
         } finally {

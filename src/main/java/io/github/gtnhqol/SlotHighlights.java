@@ -87,7 +87,9 @@ final class SlotHighlights implements IContainerDrawHandler {
         }
         // Some storage GUIs open without a preceding block click. Match live slots
         // locally, without adding unidentified containers to world storage memory.
-        for (StepDemand.Part part : StepDemand.parts(plan.current())) add(now, part.item);
+        for (StepDemand.Part part :
+                StepDemand.parts(plan.lootPickup != null ? plan.lootPickup : plan.current()))
+            add(now, part.item);
         if (!STEP_CHESTS.on) {
             for (Plan.Need need : plan.needs)
                 if (!need.hidden && need.missing > 0) add(later, need.item);

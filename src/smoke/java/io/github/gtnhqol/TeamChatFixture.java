@@ -21,10 +21,19 @@ final class TeamChatFixture {
     private static final String PREFIX = "§b[QOL] §aPlayer_1 §7· §f", SUFFIX = " §6×10";
     private static final String KEY = "gt.blockmachines.wire.copper.01.name";
 
+    private static void gameLabel(String name) throws IOException {
+        String text = "qol.fixture.wire=" + name + "\n";
+        StringTranslate.inject(
+                new java.io.ByteArrayInputStream(
+                        text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     private static IChatComponent receive(IChatComponent title) throws IOException {
-        S02PacketChat packet =
-                new S02PacketChat(
-                        new ChatComponentText(PREFIX).appendSibling(title).appendText(SUFFIX));
+        return receiveLine(new ChatComponentText(PREFIX).appendSibling(title).appendText(SUFFIX));
+    }
+
+    private static IChatComponent receiveLine(IChatComponent line) throws IOException {
+        S02PacketChat packet = new S02PacketChat(line);
         PacketBuffer b = new PacketBuffer(Unpooled.buffer());
         try {
             packet.writePacketData(b);
@@ -48,13 +57,42 @@ final class TeamChatFixture {
 
                     @Override
                     public String getItemStackDisplayName(ItemStack stack) {
-                        return stack.getItemDamage() == 0 ? "§b1x Медный провод" : "Другая деталь";
+                        return stack.getItemDamage() == 0
+                                ? "§b" + StatCollector.translateToLocal("qol.fixture.wire")
+                                : "Другая деталь";
                     }
                 };
         ItemStack copper = new ItemStack(wire), vanilla = new ItemStack(Items.iron_ingot);
         TeamChat previous = link.teamChat;
         try {
+            gameLabel("1x Copper Wire");
             link.teamChat = new TeamChat(Arrays.asList(copper, vanilla));
+            IChatComponent line = io.github.gtnhqol.server.TeamStockFixture.check(vanilla);
+            boolean ru = Lang.russian();
+            try {
+                for (String lang : Arrays.asList("en_US", "ru_RU")) {
+                    Lang.select(lang);
+                    assertTrue(
+                            receive(new ChatComponentTranslation(KEY))
+                                    .getUnformattedText()
+                                    .contains("1x Copper Wire"));
+                    String translated = receiveLine(line).getUnformattedText();
+                    assertTrue(
+                            translated.contains("[" + Lang.t("team.packed") + " ×10]")
+                                    && translated.contains(Plan.label(vanilla))
+                                    && translated.endsWith("§6×11"));
+                }
+                Lang.select("en_US");
+                gameLabel("1x Медный провод");
+                assertTrue(
+                        receive(new ChatComponentTranslation(KEY))
+                                .getUnformattedText()
+                                .contains("1x Медный провод"));
+                System.out.println("QOL_GAME_ITEM_LANGUAGE_INDEPENDENT_OF_UI_PASSED");
+            } finally {
+                Lang.select(ru ? "ru_RU" : "en_US");
+            }
+            System.out.println("QOL_BACKPACK_TEAM_TOTAL_AND_LOCALIZED_COUNT_PASSED");
             IChatComponent result = receive(new ChatComponentTranslation(KEY));
             assertTrue((PREFIX + "1x Медный провод" + SUFFIX).equals(result.getUnformattedText()));
             assertTrue(result.getSiblings().get(0) instanceof ChatComponentText);

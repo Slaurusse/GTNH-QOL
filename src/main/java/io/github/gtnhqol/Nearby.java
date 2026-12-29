@@ -52,7 +52,7 @@ final class Nearby {
 
     void collect(Plan p) {
         wanted.clear();
-        Plan.Step current = p.current();
+        Plan.Step current = p.lootPickup != null ? p.lootPickup : p.current();
         if (current == null) return;
         if (STEP_SEARCH.on) {
             for (StepDemand.Part part : StepDemand.parts(current))
@@ -240,7 +240,10 @@ final class Nearby {
             for (codechicken.nei.bookmark.BookmarkItem item : box.contents) {
                 String key = Plan.key(item.itemStack);
                 ItemStack wantedItem = wanted.get(key);
-                if (wantedItem != null && current(box, checked.get(key)))
+                if (wantedItem != null
+                        && current(box, checked.get(key))
+                        && !Settings.isLoot(box)
+                        && (Client.plan == null || !Client.plan.machines.reserved(box, wantedItem)))
                     hint(cards, box, wantedItem);
             }
         }
@@ -249,7 +252,12 @@ final class Nearby {
             if (query == null || query.result == null) continue;
             for (ChunkPosition pos : query.result) {
                 Storage.Box b = lookup.apply(pos);
-                if (b == null || Storage.attached(b) || Settings.ignored(b)) continue;
+                if (b == null
+                        || Storage.attached(b)
+                        || Settings.ignored(b)
+                        || Settings.isLoot(b) && memory.containsKey(b.key())
+                        || Client.plan != null && Client.plan.machines.reserved(b, query.stack))
+                    continue;
                 if (!b.chest) changing.add(key);
                 String id = b.key();
                 Storage.Box known = memory.get(id);

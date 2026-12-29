@@ -26,7 +26,13 @@ final class HudInputs {
             stack = step.icon(input);
             reusable = reused(input, stack);
             once = reusable ? 1 : input.getStackSize(input.getAmount(1, stack));
-            total = reusable ? 1 : input.getStackSize(input.getAmount(step.runs, stack));
+            total =
+                    reusable
+                            ? 1
+                            : Math.max(
+                                    0,
+                                    input.getStackSize(input.getAmount(step.runs, stack))
+                                            - step.loaded.getOrDefault(input, 0L));
         }
     }
 

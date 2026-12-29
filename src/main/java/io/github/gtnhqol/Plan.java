@@ -52,6 +52,8 @@ final class Plan {
         }
 
         long want, have, runs, pickup;
+        final Map<BookmarkItem, Long> loaded = new IdentityHashMap<>();
+        long loadedRuns;
         // A grid output which must physically enter a machine before NEI can continue.
         boolean workbench;
         String category = FavoriteLibrary.NONE;
@@ -62,9 +64,10 @@ final class Plan {
         }
 
         Object selectionKey() {
-            return material == null
-                    ? id
-                    : key(output.itemStack) + "/" + output.permutations.keySet();
+            if (material == null) return id;
+            return output.permutations.isEmpty()
+                    ? key(output.itemStack)
+                    : new HashSet<>(output.permutations.keySet());
         }
 
         // Steps are replaced on each NEI calculation. Cache the display quantities for that
@@ -194,13 +197,18 @@ final class Plan {
     }
 
     final List<Need> needs = new ArrayList<>();
+    final MachineLoads machines = new MachineLoads();
+    Step lootPickup;
+    final List<Storage.Box> lootPlaces = new ArrayList<>();
     final String source;
     int batch = 1;
     int revision;
     int calculation;
     long favoriteGeneration = -1;
     int currentIndex;
-    private Object selectedTask;
+    // Keep an explicit cursor through temporary gaps (live GUI vs. bridge, recipe expansion).
+    // When the selected pickup is done, follow its next operation instead of jumping to row 1.
+    private final Map<Object, Integer> selectedOrder = new HashMap<>();
 
     boolean select(int direction) {
         if (current() == null || direction == 0) return false;
@@ -209,22 +217,30 @@ final class Plan {
             Step next = tasks.get(index);
             if (!next.unfinished()) continue;
             currentIndex = index;
-            selectedTask = next.selectionKey();
+            selectedOrder.clear();
+            for (int offset = 0; offset < tasks.size(); offset++) {
+                Step task = tasks.get((index + offset) % tasks.size());
+                if (task.unfinished()) selectedOrder.putIfAbsent(task.selectionKey(), offset);
+            }
             return true;
         }
         return false;
     }
 
     private void restoreSelection() {
-        if (selectedTask == null) return;
+        if (complete) selectedOrder.clear();
+        if (selectedOrder.isEmpty()) return;
+        int best = Integer.MAX_VALUE;
         for (int i = 0; i < tasks.size(); i++) {
             Step step = tasks.get(i);
-            if (step.unfinished() && selectedTask.equals(step.selectionKey())) {
+            if (!step.unfinished()) continue;
+            Integer rank = selectedOrder.get(step.selectionKey());
+            if (rank != null && rank < best) {
                 currentIndex = i;
-                return;
+                best = rank;
+                if (best == 0) break;
             }
         }
-        selectedTask = null;
     }
 
     ToolNotice toolNotice;
@@ -649,6 +665,20 @@ final class Plan {
 
     String currentHint() {
         Step step = current();
+        if (lootPickup != null)
+            return Lang.t("loot.take")
+                    + " "
+                    + lootPickup.toCollect()
+                    + " · "
+                    + label(lootPickup.output.itemStack);
+        if (step != null && step.loadedRuns > 0)
+            return Lang.t("machine_load.loaded")
+                    + " "
+                    + step.loadedRuns
+                    + "/"
+                    + step.runs
+                    + " · "
+                    + label(step.output.itemStack);
         if (toolNotice != null) return toolNotice.summary();
         if (step == null) {
             if (complete) return Lang.t("options.done");

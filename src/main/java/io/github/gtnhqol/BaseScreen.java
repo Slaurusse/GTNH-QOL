@@ -35,7 +35,7 @@ final class BaseScreen extends GuiScreen {
     final ScrollHandle mainBar = new ScrollHandle(), detailBar = new ScrollHandle();
     private boolean mainDrawn, detailDrawn;
     private String selected, tip;
-    private boolean exclusions, machineList, needed, alphabet;
+    private boolean exclusions, machineList, lootList, needed, alphabet;
     private Storage.Box machineTarget;
     int layout = Settings.baseLayout;
     boolean fluids;
@@ -53,7 +53,7 @@ final class BaseScreen extends GuiScreen {
         final String key, name;
         final Map<Storage.Box, Long> places = new LinkedHashMap<>();
         final Map<Storage.Box, String> labels = new HashMap<>();
-        long available, missing;
+        long available, missing, counted;
 
         Row(String id, FluidStack fluid) {
             key = "fluid/" + id;
@@ -87,7 +87,7 @@ final class BaseScreen extends GuiScreen {
         }
 
         long shortage() {
-            return Math.max(0, missing - available);
+            return Math.max(0, missing - (available - counted));
         }
     }
 
@@ -95,6 +95,7 @@ final class BaseScreen extends GuiScreen {
         this.parent = parent;
         exclusions = Settings.basePage >= 4;
         machineList = Settings.basePage == 5;
+        lootList = Settings.basePage == 6;
         needed = (Settings.basePage == 1 || Settings.basePage == 3) && Client.plan != null;
         fluids = Settings.basePage == 2 || Settings.basePage == 3;
     }
@@ -194,6 +195,7 @@ final class BaseScreen extends GuiScreen {
             for (Storage.Box box : sources.values()) {
                 if (box.hintOnly || Settings.ignored(box)) continue;
                 long before = known;
+                boolean held = Settings.isLoot(box) || Storage.attached(box);
                 if (fluids)
                     for (Map.Entry<String, Long> tank : box.fluids.entrySet())
                         volume(box, tank.getKey(), tank.getValue(), box.name);
@@ -212,6 +214,7 @@ final class BaseScreen extends GuiScreen {
                     long amount = stack.getStackSize();
                     known += amount;
                     entry.available += amount;
+                    if (held) entry.counted += amount;
                     entry.places.merge(box, amount, Long::sum);
                 }
                 if (known != before) exact++;
@@ -233,20 +236,10 @@ final class BaseScreen extends GuiScreen {
         if (!link.full)
             for (Storage.Box box : Client.store.active) sources.putIfAbsent(box.key(), box);
         if (target != null) sources.putIfAbsent(target.key(), target);
-        for (String rule : Settings.exclusions) {
-            if (!rule.startsWith(link.scope() + "/")) continue;
-            String[] parts = rule.substring(rule.indexOf('/') + 1).split(":");
-            if (parts.length != 4) continue;
-            try {
-                Storage.Box b = new Storage.Box();
-                b.dim = Integer.parseInt(parts[0]);
-                b.x = b.x2 = Integer.parseInt(parts[1]);
-                b.y = Integer.parseInt(parts[2]);
-                b.z = b.z2 = Integer.parseInt(parts[3]);
-                b.name = Lang.t("base_screen.excluded_block");
-                sources.putIfAbsent(b.key(), b);
-            } catch (NumberFormatException ignored) {
-            }
+        for (Storage.Box b :
+                Settings.storedPositions(lootList ? Settings.loot : Settings.exclusions)) {
+            b.name = lootList ? Lang.t("loot.unknown") : Lang.t("base_screen.excluded_block");
+            sources.putIfAbsent(b.key(), b);
         }
         containers.addAll(sources.values());
         containers.sort(
@@ -254,7 +247,11 @@ final class BaseScreen extends GuiScreen {
                                 (Storage.Box b) ->
                                         target != null && target.key().equals(b.key())
                                                 ? 0
-                                                : Settings.ignored(b) ? 1 : 2)
+                                                : (lootList
+                                                                ? Settings.isLoot(b)
+                                                                : Settings.ignored(b))
+                                                        ? 1
+                                                        : 2)
                         .thenComparingDouble(b -> Client.mc.thePlayer == null ? 0 : b.distance()));
         filter();
     }
@@ -323,7 +320,8 @@ final class BaseScreen extends GuiScreen {
     }
 
     private void choose(boolean plan, boolean liquid, boolean black) {
-        Settings.rememberBase(black ? (machineList ? 5 : 4) : (liquid ? 2 : 0) + (plan ? 1 : 0));
+        Settings.rememberBase(
+                black ? (machineList ? 5 : lootList ? 6 : 4) : (liquid ? 2 : 0) + (plan ? 1 : 0));
         exclusions = black;
         needed = plan;
         fluids = liquid;
@@ -439,7 +437,7 @@ final class BaseScreen extends GuiScreen {
                 a + tw * 71 / 100,
                 v,
                 tw * 29 / 100,
-                Lang.t("base_screen.blacklist"),
+                Lang.t("base_screen.storage_label"),
                 exclusions,
                 () -> choose(false, false, true));
         if (mx >= a + tw * 47 / 100 && mx < a + tw * 70 / 100 && my >= v && my < v + 28)
@@ -1042,7 +1040,7 @@ final class BaseScreen extends GuiScreen {
         }
     }
 
-    private void exclusionTab(int left, int span, String label, boolean machines) {
+    private void exclusionTab(int left, int span, String label, int page) {
         boolean over =
                 hot(
                         left,
@@ -1050,10 +1048,11 @@ final class BaseScreen extends GuiScreen {
                         span,
                         22,
                         () -> {
-                            machineList = machines;
+                            machineList = page == 5;
+                            lootList = page == 6;
                             choose(false, false, true);
                         });
-        boolean selected = machineList == machines;
+        boolean selected = (machineList ? 5 : lootList ? 6 : 4) == page;
         Surface.box(
                 left,
                 y + 84,
@@ -1069,7 +1068,13 @@ final class BaseScreen extends GuiScreen {
         int bx = x + w - 141, by = y + 84;
         boolean ready = ENABLED.on && mc.theWorld != null && mc.thePlayer != null;
         boolean hover =
-                ready && hot(bx, by, 128, 22, () -> BlockPicker.beginSelection(machineList));
+                ready
+                        && hot(
+                                bx,
+                                by,
+                                128,
+                                22,
+                                () -> BlockPicker.beginSelection(machineList, lootList));
         Surface.box(
                 bx, by, 128, 22, 5, ready ? (hover ? 0xff83efd2 : GOOD) : UP, ready ? GOOD : EDGE);
         Surface.middle(
@@ -1080,15 +1085,18 @@ final class BaseScreen extends GuiScreen {
                 10.5f,
                 ready ? 0xff0d1b19 : DIM,
                 true);
-        int span = Math.min(115, (w - 162) / 2);
-        exclusionTab(x + 11, span, Lang.t("base_screen.storage_label"), false);
-        exclusionTab(x + 16 + span, span, Lang.t("base_screen.machines"), true);
+        int span = Math.min(115, (w - 168) / 3);
+        exclusionTab(x + 11, span, Lang.t("base_screen.blacklist"), 4);
+        exclusionTab(x + 16 + span, span, Lang.t("base_screen.machines"), 5);
+        exclusionTab(x + 21 + span * 2, span, Lang.t("loot.tab"), 6);
         Storage.Box aim = machineList ? machineTarget : target;
         fit(
                 machineList
                         ? Lang.t("base_screen.click_a_row_to_toggle_routing")
                                 + (" " + Lang.t("base_screen.its_contents_stay_searchable"))
-                        : Lang.t("base_screen.click_a_row_to_exclude_a"),
+                        : lootList
+                                ? Lang.t("loot.explain")
+                                : Lang.t("base_screen.click_a_row_to_exclude_a"),
                 x + 13,
                 y + 114,
                 w - 26,
@@ -1098,6 +1106,7 @@ final class BaseScreen extends GuiScreen {
         for (int i = scroll; i < Math.min(containers.size(), scroll + n); i++) {
             Storage.Box box = containers.get(i);
             boolean off = machineList ? Settings.machineIgnored(box) : Settings.ignored(box);
+            boolean marked = lootList && Settings.isLoot(box);
             int v = top + (i - scroll) * 25;
             boolean over =
                     hot(
@@ -1107,11 +1116,13 @@ final class BaseScreen extends GuiScreen {
                             23,
                             () -> {
                                 if (machineList) Settings.excludeMachine(box, !off);
+                                else if (lootList) Settings.setLoot(box, !marked);
                                 else Settings.exclude(box);
                                 rebuild();
                             });
-            rect(x + 10, v, w - 20, 23, over ? UP : BG);
-            rect(x + 10, v, 2, 23, off ? BAD : GOOD);
+            rect(x + 10, v, w - 20, 23, over ? UP : marked ? ACTIVE : BG);
+            int accent = lootList ? (marked ? GOOD : off ? BAD : DIM) : off ? BAD : GOOD;
+            rect(x + 10, v, 2, 23, accent);
             fit(
                     (aim != null && aim.key().equals(box.key())
                                     ? (Lang.t("base_screen.target") + " ")
@@ -1123,10 +1134,16 @@ final class BaseScreen extends GuiScreen {
                     TEXT);
             fit(coords(box), x + w / 2, v + 8, w / 2 - 115, DIM);
             right(
-                    off ? Lang.t("base_screen.excluded") : Lang.t("base_screen.included"),
+                    marked
+                            ? Lang.t("loot.marked")
+                            : off
+                                    ? Lang.t("base_screen.excluded")
+                                    : lootList
+                                            ? Lang.t("loot.ordinary")
+                                            : Lang.t("base_screen.included"),
                     x + w - 20,
                     v + 8,
-                    off ? BAD : GOOD);
+                    accent);
         }
         if (containers.isEmpty())
             fit(

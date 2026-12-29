@@ -113,6 +113,53 @@ final class Settings {
 
     static final java.util.Set<String> exclusions = new java.util.LinkedHashSet<>();
     static final java.util.Set<String> machineExclusions = new java.util.LinkedHashSet<>();
+    static final java.util.Set<String> loot = new java.util.LinkedHashSet<>();
+
+    static boolean isLoot(Storage.Box box) {
+        return !loot.isEmpty() && loot.contains(key(box)) && !ignored(box);
+    }
+
+    static java.util.List<Storage.Box> storedPositions(java.util.Set<String> rules) {
+        java.util.List<Storage.Box> marked = new java.util.ArrayList<>();
+        String scope = BaseLink.INSTANCE.scope() + "/";
+        for (String id : rules) {
+            if (!id.startsWith(scope)) continue;
+            String[] parts = id.substring(scope.length()).split(":");
+            if (parts.length != 4) continue;
+            try {
+                Storage.Box b = new Storage.Box();
+                b.dim = Integer.parseInt(parts[0]);
+                b.x = b.x2 = Integer.parseInt(parts[1]);
+                b.y = Integer.parseInt(parts[2]);
+                b.z = b.z2 = Integer.parseInt(parts[3]);
+                marked.add(b);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return marked;
+    }
+
+    static void setLoot(Storage.Box box, boolean enabled) {
+        for (String id : positions(box)) {
+            if (enabled) {
+                exclusions.remove(id);
+                loot.add(id);
+            } else loot.remove(id);
+        }
+        saveExclusions();
+    }
+
+    private static java.util.Set<String> positions(Storage.Box box) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        ids.add(key(box));
+        if (box.x != box.x2 || box.z != box.z2) {
+            Storage.Box other = box.location();
+            other.x = box.x2;
+            other.z = box.z2;
+            ids.add(key(other));
+        }
+        return ids;
+    }
 
     private static String key(Storage.Box box) {
         return BaseLink.INSTANCE.scope()
@@ -141,25 +188,24 @@ final class Settings {
     }
 
     static boolean addExcluded(Storage.Box box) {
-        boolean added = exclusions.add(key(box));
-        // The bridge reports the two inventories separately, the client stores one double chest.
-        if (box.x != box.x2 || box.z != box.z2) {
-            Storage.Box other = box.location();
-            other.x = box.x2;
-            other.z = box.z2;
-            added |= exclusions.add(key(other));
-        }
+        java.util.Set<String> ids = positions(box);
+        boolean added = exclusions.addAll(ids);
+        added |= loot.removeAll(ids);
         if (added) saveExclusions();
         return added;
     }
 
     static void exclude(Storage.Box box) {
-        String s = key(box);
-        if (!exclusions.add(s)) exclusions.remove(s);
+        if (!ignored(box)) {
+            addExcluded(box);
+            return;
+        }
+        exclusions.removeAll(positions(box));
         saveExclusions();
     }
 
     static void saveExclusions() {
+        config.get("client", "lootStorage", new String[0]).set(loot.toArray(new String[0]));
         config.get("client", "excludedContainers", new String[0])
                 .set(exclusions.toArray(new String[0]));
         config.save();
@@ -184,11 +230,14 @@ final class Settings {
         config.load();
         Lang.select(config.get("client", "language", "en_US").getString());
         menu = config.get("client", "lastMenu", "display").getString();
-        basePage = View.clamp(config.get("client", "lastResources", 0).getInt(), 0, 5);
+        basePage = View.clamp(config.get("client", "lastResources", 0).getInt(), 0, 6);
         planPage = config.get("client", "lastPlanPage", "MACHINES").getString();
         baseLayout = View.clamp(config.get("client", "baseLayout", 0).getInt(), 0, 2);
         exclusions.clear();
         machineExclusions.clear();
+        loot.clear();
+        java.util.Collections.addAll(
+                loot, config.get("client", "lootStorage", new String[0]).getStringList());
         java.util.Collections.addAll(
                 machineExclusions,
                 config.get("client", "excludedMachines", new String[0]).getStringList());

@@ -236,6 +236,7 @@ final class CraftHint {
                 && (plan.toolNotice.recipe == null || plan.toolNotice.cost != null))
             return plan.toolNotice.title();
         if (probe.ready != null) return null;
+        if (plan.lootPickup != null) return plan.currentHint();
         return probe.reason(plan);
     }
 

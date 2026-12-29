@@ -376,8 +376,7 @@ final class PlayerInventories {
 
     private static PlayerInventorySection adventure(
             GameProfile profile, EntityPlayerMP online, String tab) throws IOException {
-        Class<?> propertyType =
-                ModAccess.type("com.darkona.adventurebackpack.playerProperties.BackpackProperty");
+        Class<?> propertyType = BackpackContents.adventureType();
         Object property = online == null ? null : ModAccess.call(propertyType, "get", online);
         Supplier<ItemStack> parent =
                 () -> {
@@ -454,9 +453,7 @@ final class PlayerInventories {
             return new PlayerInventorySection(tab, new InventoryBasic(tab, true, 0), (a, b) -> {});
         InventoryBasic inventory =
                 listInventory(
-                        worn.getTagCompound()
-                                .getCompoundTag("wearableData")
-                                .getTagList("inventory", 10),
+                        BackpackContents.adventureList(worn),
                         InventoryNbtPatch.range(0, 54));
         PlayerInventorySection section =
                 new PlayerInventorySection(
@@ -525,12 +522,8 @@ final class PlayerInventories {
 
     private static PlayerInventorySection backpack(GameProfile profile, String tab) {
         UUID id = profile.getId();
-        Object handler =
-                ModAccess.field(ModAccess.type("de.eydamos.backpack.Backpack"), "saveFileHandler");
-        NBTTagCompound playerData =
-                (NBTTagCompound) ModAccess.call(handler, "loadPlayer", id.toString());
-        ItemStack worn =
-                ItemStack.loadItemStackFromNBT(playerData.getCompoundTag("personalBackpack"));
+        Object handler = BackpackContents.handler();
+        ItemStack worn = BackpackContents.personal(handler, id);
         if (tab.equals("backpack_worn")) {
             InventoryBasic inv = new InventoryBasic(tab, true, 1);
             inv.setInventorySlotContents(0, PlayerInventorySection.copy(worn));
@@ -586,7 +579,7 @@ final class PlayerInventories {
         InventoryBasic inv = new InventoryBasic(tab, true, size);
         ItemStack[] contents =
                 InventoryNbtPatch.read(
-                        backpack.getCompoundTag("backpackInventories").getTagList("backpack", 10),
+                        BackpackContents.backpackList(backpack),
                         slots,
                         "slot");
         for (int i = 0; i < size; i++) inv.setInventorySlotContents(i, contents[i]);
@@ -623,7 +616,7 @@ final class PlayerInventories {
                                         0);
         blockUnknown(
                 section,
-                backpack.getCompoundTag("backpackInventories").getTagList("backpack", 10),
+                BackpackContents.backpackList(backpack),
                 0,
                 "slot");
         return section;

@@ -575,6 +575,7 @@ public class PlanTest {
                 findItReplies();
                 System.out.println("QOL_CALCULATIONS_PASSED");
                 toolsAndStation();
+                LoadFixture.check();
                 smartTests();
                 WorkbenchFixture.check();
                 PlateFixture.check();
@@ -1714,6 +1715,13 @@ public class PlanTest {
             assertTrue(!n.wanted.containsKey(Plan.key(new ItemStack(Items.stick))));
             System.out.println("QOL_SMART_MACHINE_SHARED_INPUT_PASSED");
             assertTrue(p.select(1) && p.current().material != null);
+            p.update(
+                    Arrays.asList(
+                            BookmarkItem.of(-50, new ItemStack(Items.iron_ingot, 8)),
+                            BookmarkItem.of(-50, new ItemStack(Items.redstone, 24))));
+            p.update(Collections.emptyList());
+            assertTrue(p.current().output.itemStack.getItem() == Items.redstone);
+            System.out.println("QOL_MANUAL_STEP_TRANSIENT_DISAPPEARANCE_PASSED");
             p.update(Arrays.asList(BookmarkItem.of(-50, new ItemStack(Items.iron_ingot, 8))));
             assertTrue(
                     p.current().output.itemStack.getItem() == Items.redstone

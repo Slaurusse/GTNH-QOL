@@ -22,15 +22,15 @@ GTNH QOL turns an NEI recipe into a checklist for **GregTech New Horizons 2.9.3*
 
 | Where | File | What it provides |
 | --- | --- | --- |
-| Client | `gtnhqol-0.3.11.jar` | NEI plans, crafting assistance, local storage search and navigation |
-| Dedicated server, optional | `gtnhqol-bridge-0.3.6.jar` | Claim-wide stock reports and team features with ServerUtilities |
+| Client | `gtnhqol-0.3.12.jar` | NEI plans, crafting assistance, local storage search and navigation |
+| Dedicated server, optional | `gtnhqol-bridge-0.3.7.jar` | Claim-wide stock reports and team features with ServerUtilities |
 
 1. Close the game and put the client JAR in the instance's `mods` directory. Replace older versions of the same mod. If you have the source tree, [build the JARs](#build-and-test) first.
 2. Join a world, run `/gqol` and turn on **Enable GTNH QOL**. The mod starts disabled.
 3. In **Display → Language**, click **English** to switch to **Русский**. English is the default even when Minecraft uses another language. The choice is saved immediately. Item names, mod-provided recipe names and Minecraft's Controls screen follow the game language. Your saved plan and category names stay as written.
 4. In **Keybinds**, assign **Import from NEI**, **Plan in inventory**, **Craft with NEI**, **Current plan diagram** and **Favorites**. Most actions start unbound. Press Delete or Backspace to clear a binding, or Esc to cancel.
 
-The target pack supplies Forge 10.13.4.1614, NEI, GTNHLib, ModularUI2 and UniMixins. A client with QOL can join a server without the bridge. A server with the bridge can accept players without QOL. Bridge 0.3.5 remains compatible. Update the server to 0.3.6 for the new spawner filter in full mode.
+The target pack supplies Forge 10.13.4.1614, NEI, GTNHLib, ModularUI2 and UniMixins. A client with QOL can join a server without the bridge. A server with the bridge can accept players without QOL. Bridges 0.3.5 and 0.3.6 remain compatible. The spawner filter needs at least 0.3.6. Searching backpacks requires bridge 0.3.7.
 
 <details>
 <summary>Display settings and language switch</summary>
@@ -82,7 +82,7 @@ Open **/gqol → Base resources**. This works even without a plan. Search by nam
 - **All** shows known stock. **Plan** compares it with outstanding demand. **Fluids** reports liters, including supported tanks, hatches, multiblock storage and filled cells or buckets. One bucket is 1,000 L. Container items stay in the item list.
 - Click a location or **Show nearest chest** to start a 30-second route. Enter targets the nearest matching result. A location in another dimension displays its coordinates.
 - In an open chest, turquoise frames mark every matching stack, including the correct metadata and NBT. The player inventory and unrelated slots stay unchanged. Manual item search takes priority over plan outlines. With **Whole plan**, yellow frames also identify later steps when no manual search is active.
-- **Blacklist → Storage** excludes a container from searches. **Blacklist → Machines** only excludes the selected machine from work routes. Choose **Select in world**, then left click the block to exclude it or right click to cancel. Click an excluded row to restore it.
+- **Storage → Blacklist** excludes a container from searches. **Storage → Machines** only excludes the selected machine from work routes. Choose **Select in world**, then left click the block to exclude it or right click to cancel. Click an excluded row to restore it.
 
 <details>
 <summary>Fluid storage and slot highlighting</summary>
@@ -92,6 +92,15 @@ Open **/gqol → Base resources**. This works even without a plan. Search by nam
 ![Two matching stacks highlighted without dimming the chest](docs/screenshots/slots.png)
 
 </details>
+
+### Loot storage and machine inputs
+
+Open **Base resources → Storage → Loot storage**. Click a row to toggle it, or use **Select in world** and left click the block. Right click cancels. The list is saved per server or single-player world and dimension. Mark only containers you use for this work. Adding a container to the blacklist removes its loot designation.
+
+- A marked chest contributes its known contents to the plan, including reusable tools and finished items. Three ingots in your inventory and five in the chest count as eight. In compatibility mode, open the chest once or use a synchronized view. A FindIt location alone supplies no count.
+- A connected Tinkers’ Crafting Station uses its live side slots once. NEI can craft with those items. For a separate chest, **From loot storage** shows what to carry for the current recipe. The client cannot pull items remotely.
+- When you load a matching furnace or GregTech machine yourself, **Loaded** shows the batches already supplied. The remaining input counts account for the first batch even if it immediately disappears into the machine. Only actual outputs count as finished. Use **Ctrl + ↑ / ↓** to work on another step while you wait. Inventory refreshes preserve the manual choice.
+- Tracking is local to the active plan and relies on transfers the client can see in the open GUI. It cannot confirm machine progress or observe pipes. If you cancel a job, use `/gqol unload` to clear the input reservations without clearing the plan. Reservations expire after 30 minutes without a transfer.
 
 ### Routes and search modes
 
@@ -111,10 +120,10 @@ Install only the bridge JAR in the dedicated server's `mods` directory while the
 **Server owners should review team inventory access before enabling the bridge.** The team editor is enabled by default. Members can move real items in and out of a teammate's online or offline inventory, including supported equipment and ender chest slots. Set `inventory.teamEditor=false` in `config/gtnhqol-bridge.cfg` to disable editing. Restart after configuration changes. Back up the world before using the editor.
 
 - **Team** lists online and offline teammates. Click a name or use `/afinv <player>`. The viewer needs QOL in full mode. The server verifies membership and limits each target to one editor. Changes are saved. Avoid another mod registering the same command.
-- **Base resources → Teammates** searches online teammates' 36 main slots for missing plan items. Only the requester sees the results in chat. The search checks up to 512 types and reports up to 40 matches. It does not reserve items.
+- **Base resources → Teammates** searches online teammates’ main inventories for missing plan items. Bridge 0.3.7 also checks worn and carried Adventure Backpack and Backpack items, plus Forestry backpacks. Item names follow the viewer’s Minecraft language and resource packs. The QOL language controls the “In backpacks” label. The number in brackets is included in the total. For example, 3 ingots in a hotbar and 5 in a pack give a total of 8. The search reads one level of storage. Set `inventory.teamBackpacks=false` in the bridge config to limit searches to the main inventory. Only the requester sees the results in chat. The search checks up to 512 types and reports up to 40 matches. It does not reserve items.
 - **Storage filtering** uses the server's `storage.blacklist` list, one rule per line. Examples include `0:123:64:-8` for one block, `minecraft:chest` for a block type and `gregtech:gt.blockmachines@123` for a machine variant. Fully qualified block or machine class names also work.
 
-The scanner does not force-load chunks. Unsupported inventories, ME networks and personal ender chests are excluded from stock reports. Bridge 0.3.6 skips generated chests. For chests of unknown origin it checks saved structure boundaries and looks for a loaded mob spawner within 6 blocks, including height and across chunk borders. A recorded player placement takes priority, so a chest you place next to a mob farm stays in the report.
+The scanner does not force-load chunks. Unsupported inventories, ME networks and personal ender chests are excluded from stock reports. Bridge 0.3.6 and later skip generated chests. For chests of unknown origin it checks saved structure boundaries and looks for a loaded mob spawner within 6 blocks, including height and across chunk borders. A recorded player placement takes priority, so a chest you place next to a mob farm stays in the report.
 
 ## Known issues
 

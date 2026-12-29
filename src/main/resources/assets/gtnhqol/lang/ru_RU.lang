@@ -594,3 +594,15 @@ ui.gtnhqol.work_route.no_compatible_block_in_loaded_chunks=нет подходя
 ui.gtnhqol.work_route.searching=идёт поиск
 
 ui.gtnhqol.options.language=Язык
+
+ui.gtnhqol.loot.tab=Для лута
+ui.gtnhqol.loot.marked=Учтено
+ui.gtnhqol.loot.ordinary=Обычное
+ui.gtnhqol.loot.click=ЛКМ · Для лута       ПКМ · Отмена
+ui.gtnhqol.loot.explain=Нажми на хранилище, чтобы считать его вместе с инвентарём. Повторный клик снимает отметку.
+ui.gtnhqol.loot.unknown=Для лута · нет данных
+ui.gtnhqol.loot.take=Из лута
+ui.gtnhqol.loot.added=Хранилище для лута добавлено
+ui.gtnhqol.machine_load.loaded=Загружено
+ui.gtnhqol.machine_load.reset=Учёт загрузки сброшен. План сохранён.
+ui.gtnhqol.team.packed=В рюкзаках

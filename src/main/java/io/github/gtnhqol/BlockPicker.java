@@ -13,13 +13,14 @@ final class BlockPicker {
     private static World world;
     private static int dimension;
     private static Storage.Box hover;
-    private static boolean invalid, machines;
+    private static boolean invalid, machines, loot;
 
     static void cancel() {
         world = null;
         hover = null;
         invalid = false;
         machines = false;
+        loot = false;
     }
 
     static boolean active() {
@@ -37,9 +38,14 @@ final class BlockPicker {
     }
 
     static void beginSelection(boolean machine) {
+        beginSelection(machine, false);
+    }
+
+    static void beginSelection(boolean machine, boolean forLoot) {
         if (mc.theWorld == null || mc.thePlayer == null || !Settings.Flag.ENABLED.on) return;
         mc.displayGuiScreen(null);
         machines = machine;
+        loot = forLoot;
         world = mc.theWorld;
         dimension = mc.thePlayer.dimension;
         invalid = false;
@@ -54,6 +60,10 @@ final class BlockPicker {
         if (machines) return WorkRoute.machineAt(x, y, z);
         Storage.Box box = Client.store.locate(x, y, z);
         if (box == null) return null;
+        if (loot
+                && !(box.chest
+                        || box.barrel
+                        || box.inventory && WorkRoute.machineAt(x, y, z) == null)) return null;
         if (box.inventory || box.barrel || BaseLink.INSTANCE.records.containsKey(box.key()))
             return box;
         TileEntity te = world.getTileEntity(x, y, z);
@@ -90,8 +100,22 @@ final class BlockPicker {
             invalid = true;
             return true;
         }
-        boolean machine = machines;
+        boolean machine = machines, forLoot = loot;
         cancel();
+        if (forLoot) {
+            Settings.setLoot(pick, true);
+            Client.message(
+                    Lang.t("loot.added")
+                            + " · "
+                            + pick.name
+                            + " "
+                            + pick.x
+                            + " "
+                            + pick.y
+                            + " "
+                            + pick.z);
+            return true;
+        }
         boolean added = machine ? Settings.excludeMachine(pick, true) : Settings.addExcluded(pick);
         Client.message(
                 (added
@@ -128,7 +152,9 @@ final class BlockPicker {
                             : hover.name + "   ·   " + hover.x + " " + hover.y + " " + hover.z;
             center(label, x + 4, y + 6, len - 8, hover != null ? GOOD : invalid ? GOLD : TEXT);
             center(
-                    Lang.t("block_picker.left_click_blacklist_right_click_cancel"),
+                    loot
+                            ? Lang.t("loot.click")
+                            : Lang.t("block_picker.left_click_blacklist_right_click_cancel"),
                     x + 4,
                     y + 21,
                     len - 8,

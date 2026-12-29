@@ -10,6 +10,7 @@ import io.github.gtnhqol.bridge.SpawnerIndex;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockChest;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.*;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
@@ -35,7 +36,7 @@ final class Storage {
     }
 
     static final class Box {
-        int x, y, z, x2, z2, dim, stamp;
+        int x, y, z, x2, z2, dim, stamp, observedReport = -1;
         Block block;
         String name = Lang.t("storage.chest");
         boolean hologram, barrel, hintOnly, chest = true, inventory;
@@ -123,9 +124,38 @@ final class Storage {
 
     // Loaded barrel displays do not evict manually inspected containers from the LRU.
     Map<String, Box> sources() {
+        return sources(false);
+    }
+
+    private Map<String, Box> sources(boolean lootOnly) {
         Map<String, Box> all = new LinkedHashMap<>();
         if (BaseLink.INSTANCE.full) {
-            all.putAll(BaseLink.INSTANCE.records);
+            if (lootOnly) {
+                // Look up just the marked positions, independent of the size of the base.
+                String prefix = BaseLink.INSTANCE.scope() + "/";
+                for (String id : Settings.loot) {
+                    if (!id.startsWith(prefix)) continue;
+                    String key = id.substring(prefix.length()).replace(':', ' ');
+                    Box b = BaseLink.INSTANCE.records.get(key);
+                    if (b != null) all.put(key, b);
+                }
+            } else all.putAll(BaseLink.INSTANCE.records);
+            // Until the next bridge report, use the slots the player just changed.
+            if (!Settings.loot.isEmpty())
+                for (Box b : memory.values()) {
+                    if (b.observedReport != BaseLink.INSTANCE.generation
+                            || !Settings.isLoot(b)
+                            || b.hintOnly
+                            || !b.chest
+                            || b != current && Client.tick - b.stamp > 100) continue;
+                    if (b.x != b.x2 || b.z != b.z2) {
+                        Box other = b.location();
+                        other.x = b.x2;
+                        other.z = b.z2;
+                        all.remove(other.key());
+                    }
+                    all.put(b.key(), b);
+                }
             if (current != null
                     && current.prev != null
                     && current.x == current.x2
@@ -159,8 +189,23 @@ final class Storage {
             for (BookmarkItem item : plan.entries) keys.addAll(item.permutations.keySet());
             from = matching(keys).values();
         } else from = known().values();
-        for (Box b : from) if (!b.hintOnly && !attached(b)) items.addAll(b.contents);
+        for (Box b : from)
+            if (!b.hintOnly && !attached(b) && !Settings.isLoot(b)) {
+                for (BookmarkItem item : b.contents)
+                    if (plan == null || !plan.machines.reserved(b, item.itemStack)) items.add(item);
+            }
         return items;
+    }
+
+    List<Box> lootBoxes() {
+        if (Settings.loot.isEmpty() || !TRACK.on || !SEARCH.on) return Collections.emptyList();
+        List<Box> result = new ArrayList<>();
+        for (Box box : sources(true).values()) {
+            if (Settings.isLoot(box) && !box.hintOnly && !attached(box) && !box.contents.isEmpty())
+                result.add(box);
+        }
+        result.sort(Comparator.comparingDouble(Box::distance));
+        return result;
     }
 
     // NEI matches stacks by intersection of their permutation keys. Limit the
@@ -224,6 +269,8 @@ final class Storage {
     void clicked(int x, int y, int z) {
         candidate = locate(x, y, z);
         if (candidate != null && (!candidate.inventory || candidate.barrel)) candidate = null;
+        if (Client.plan != null)
+            Client.plan.machines.open(Client.plan, candidate, mc.thePlayer.inventory);
     }
 
     static boolean attached(Box box) {
@@ -284,9 +331,17 @@ final class Storage {
     void observe(Station station) {
         Map<String, Box> linked = new LinkedHashMap<>();
         for (Map.Entry<IInventory, List<ItemStack>> entry : station.sides.entrySet()) {
-            if (!(entry.getKey() instanceof TileEntity)) continue;
-            TileEntity te = (TileEntity) entry.getKey();
-            Box b = locate(te.xCoord, te.yCoord, te.zCoord);
+            Box b = null;
+            if (entry.getKey() instanceof TileEntity) {
+                TileEntity te = (TileEntity) entry.getKey();
+                b = locate(te.xCoord, te.yCoord, te.zCoord);
+            } else if (entry.getKey() instanceof InventoryLargeChest) {
+                for (Box marked : Settings.storedPositions(Settings.loot)) {
+                    if (!Station.contains(entry.getKey(), marked)) continue;
+                    b = locate(marked.x, marked.y, marked.z);
+                    break;
+                }
+            }
             if (b == null || b.barrel) continue;
             linked.putIfAbsent(b.key(), b);
             b = linked.get(b.key());
@@ -300,6 +355,7 @@ final class Storage {
     }
 
     void remember(Box box) {
+        box.observedReport = BaseLink.INSTANCE.generation;
         memory.remove(box.key());
         memory.put(box.key(), box);
         while (memory.size() > MAX) memory.remove(memory.keySet().iterator().next());
@@ -358,7 +414,7 @@ final class Storage {
             }
             bind(c);
         }
-        if (current == null || Client.tick - firstTick < 2) return changed;
+        if (current == null || (current.chest && Client.tick - firstTick < 2)) return changed;
         return readSlots(c, current, mc.thePlayer.inventory) || changed;
     }
 
@@ -395,6 +451,7 @@ final class Storage {
         if (c != open && open == null && candidate != null) bind(c);
         if (c != open || current == null) return false;
         readSlots(c, current, playerInventory);
+        if (Client.plan != null) Client.plan.machines.close();
         if (!current.chest) current.hintOnly = true;
         current = null;
         open = null;
@@ -410,12 +467,17 @@ final class Storage {
                     && s.inventory != ((ContainerChest) c).getLowerChestInventory()) continue;
             seen.add(StorageSlots.read(s));
         }
-        if (seen.isEmpty() && (box.chest || box.prev == null)) return false;
+        boolean transferred =
+                Client.plan != null
+                        && playerInventory instanceof InventoryPlayer
+                        && Client.plan.machines.observe(
+                                box, (InventoryPlayer) playerInventory, seen);
+        if (seen.isEmpty() && (box.chest || box.prev == null)) return transferred;
         box.stamp = Client.tick;
         if (box.prev != null && seen.size() == box.prev.length) {
             int i = 0;
             while (i < seen.size() && ItemStack.areItemStacksEqual(seen.get(i), box.prev[i])) i++;
-            if (i == seen.size()) return false;
+            if (i == seen.size()) return transferred;
         }
         snapshot(box, seen);
         return true;
@@ -462,7 +524,9 @@ final class Storage {
             for (Plan.Need need : p.needs)
                 if (need.free() > 0) keys.addAll(need.item.permutations.keySet());
         List<Box> boxes = new ArrayList<>(matching(keys).values());
-        boxes.removeIf(box -> box.hintOnly || attached(box));
+        boxes.removeIf(box -> box.hintOnly || attached(box) || Settings.isLoot(box));
+        // Never offer a machine's reserved inputs as stock for a second operation.
+        boxes.replaceAll(box -> p.machines.unreserved(box));
         boxes.sort(Comparator.comparingDouble(Box::distance));
         // Reserve actual stacks across all ingredient permutations, never duplicate a pickup.
         List<Plan.Need> needs = new ArrayList<>(p.needs);
@@ -484,6 +548,15 @@ final class Storage {
             }
         for (Box b : boxes) if (!b.take.isEmpty()) active.add(b);
         step = p.current();
+        if (p.lootPickup != null) {
+            step = p.lootPickup;
+            for (Box box : p.lootPlaces) {
+                Box shown = box.location();
+                shown.take.addAll(box.take);
+                shown.contents.addAll(box.contents);
+                active.add(shown);
+            }
+        }
         nearby.plan(p);
         refreshSearch();
     }

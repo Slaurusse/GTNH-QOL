@@ -486,6 +486,8 @@ final class Overlay {
                 }
                 String runs = "×" + number(s.runs);
                 String caption = selected == null ? icon.prefix() + s.machine() : selected.name;
+                if (s.loadedRuns > 0)
+                    runs = Lang.t("machine_load.loaded") + " " + s.loadedRuns + "/" + s.runs;
                 if (s.workbench) {
                     String key = CraftHint.shortcut(Client.Action.CRAFT.key);
                     caption =

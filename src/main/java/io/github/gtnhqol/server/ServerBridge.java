@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod(
         modid = "gqolbridge",
         name = "GTNH QOL Base Bridge",
-        version = "0.3.6",
+        version = "0.3.7",
         acceptableRemoteVersions = "*",
         acceptedMinecraftVersions = "[1.7.10]",
         dependencies = "after:serverutilities;after:modularui2")
@@ -52,6 +52,7 @@ public final class ServerBridge {
     private final Set<NetworkManager> clients =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
     private boolean editor;
+    private boolean teamBackpacks;
 
     @Mod.EventHandler
     public void pre(FMLPreInitializationEvent e) {
@@ -117,6 +118,12 @@ public final class ServerBridge {
                         true,
                         "Allow teammates with GQOL to edit online/offline inventories with"
                                 + " /afinv.");
+        teamBackpacks =
+                cfg.getBoolean(
+                        "teamBackpacks",
+                        "inventory",
+                        true,
+                        "Include carried and worn backpacks in same-team missing item searches.");
         if (cfg.hasChanged()) cfg.save();
         try {
             claims = new Claims();
@@ -329,34 +336,16 @@ public final class ServerBridge {
                     || other instanceof net.minecraftforge.common.util.FakePlayer
                     || !claims.together(viewer.getUniqueID(), other.getUniqueID())) continue;
             others++;
-            Map<String, ItemStack> found = new LinkedHashMap<>();
-            for (ItemStack item : other.inventory.mainInventory) {
-                if (!query.matches(item)) continue;
-                String key =
-                        net.minecraft.item.Item.getIdFromItem(item.getItem())
-                                + "/"
-                                + item.getItemDamage()
-                                + "/"
-                                + (item.hasTagCompound() ? item.getTagCompound().hashCode() : 0);
-                ItemStack prev = found.get(key);
-                if (prev == null) found.put(key, item.copy());
-                else prev.stackSize += item.stackSize;
-            }
-            for (ItemStack stack : found.values()) {
+            TeamStock stock = new TeamStock(query);
+            for (ItemStack item : other.inventory.mainInventory) stock.add(item, false);
+            if (teamBackpacks)
+                for (ItemStack item : BackpackContents.read(other)) stock.add(item, true);
+            for (TeamStock.Match hit : stock.found.values()) {
                 if (++matches > 40) {
                     chat(viewer, "Показаны первые 40 совпадений.");
                     return;
                 }
-                IChatComponent title =
-                        stack.hasDisplayName()
-                                ? new ChatComponentText(stack.getDisplayName())
-                                : new ChatComponentTranslation(
-                                        stack.getUnlocalizedName() + ".name");
-                viewer.addChatMessage(
-                        new ChatComponentText(
-                                        "§b[QOL] §a" + other.getCommandSenderName() + " §7· §f")
-                                .appendSibling(title)
-                                .appendText(" §6×" + stack.stackSize));
+                viewer.addChatMessage(hit.message(other.getCommandSenderName()));
             }
         }
         if (matches == 0)
