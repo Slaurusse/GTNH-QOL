@@ -1,0 +1,13 @@
+// Match the 2.9.3 pack even when a transitive dependency offers a newer NEI API.
+configurations.configureEach {
+    resolutionStrategy.force("com.github.GTNewHorizons:NotEnoughItems:2.8.178-GTNH",
+        "com.github.GTNewHorizons:GTNHLib:0.11.60", "com.github.GTNewHorizons:ModularUI2:2.3.99-1.7.10")
+}
+dependencies {
+    runtimeOnlyNonPublishable("io.github.legacymoddingmc:unimixins:0.3.1:dev")
+    implementation("com.github.GTNewHorizons:ModularUI2:2.3.99-1.7.10:dev")
+    implementation("com.github.GTNewHorizons:NotEnoughItems:2.8.178-GTNH:dev")
+    implementation("com.github.GTNewHorizons:GTNHLib:0.11.60:dev")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
+}

@@ -1,0 +1,61 @@
+// Include the repository license in both distributable mods.
+tasks.named('processResources') {
+    from(rootProject.file('LICENSE'))
+}
+// RFG reobfuscates both sides once. Split only the release jar. No client,
+// NEI planner bytecode goes on the dedicated server class path.
+tasks.matching { it.name == 'reobfJar' }.configureEach {
+    def bridgeVersion = project.property('bridgeVersion')
+    inputs.property('bridgeVersion', bridgeVersion)
+    def bridgeFile = new File(project.buildDir, "libs/gtnhqol-bridge-${bridgeVersion}.jar")
+    outputs.file(bridgeFile)
+    doLast {
+        def client = new File(project.buildDir, "libs/gtnhqol-${project.version}.jar")
+        def temp = new File(temporaryDir, "client.jar")
+        def prefix = 'io/github/gtnhqol/'
+        def sourceJar = new java.util.zip.ZipFile(client)
+        try {
+            if (sourceJar.getEntry(prefix+'server/ServerBridge.class') == null)
+                throw new GradleException('Missing bridge in reobfuscated input')
+            [temp,bridgeFile].each { dest ->
+                boolean server = (dest == bridgeFile)
+                new java.util.zip.ZipOutputStream(new FileOutputStream(dest)).withCloseable { out ->
+                    sourceJar.entries().each { entry ->
+                        def n = entry.name
+                        boolean keep = server ? n.startsWith(prefix+'server/') || n == prefix+'Lang.class' || n.startsWith(prefix+'bridge/') || n.startsWith(prefix+'editor/') || n.startsWith(prefix+'mixin/') || n.startsWith('mixins.gtnhqol.') || n.startsWith('assets/gtnhqol/lang/') || n == 'META-INF/MANIFEST.MF' || n == 'LICENSE' : !n.startsWith(prefix+'server/')
+                        if (keep && !entry.isDirectory()) {
+                            out.putNextEntry(new java.util.zip.ZipEntry(n))
+                            sourceJar.getInputStream(entry).withCloseable { stream -> stream.transferTo(out) }
+                            out.closeEntry()
+                        }
+                    }
+                    if (server) {
+                        out.putNextEntry(new java.util.zip.ZipEntry('mcmod.info'))
+                        out.write(groovy.json.JsonOutput.toJson([[modid:'gqolbridge',name:'GTNH QOL Base Bridge',license:'GPL-3.0-only',version:bridgeVersion,mcversion:'1.7.10',description:'Optional server-side ServerUtilities inventory bridge.']]).getBytes('UTF-8'))
+                        out.closeEntry()
+                    }
+                }
+            }
+        } finally {sourceJar.close()}
+        java.nio.file.Files.copy(temp.toPath(),client.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+if (project.hasProperty("qolSmoke")) {
+    // Load only the actual ChestSlot in a test-only class loader. Do not install TConstruct in the dev pack.
+    def tinkers = configurations.detachedConfiguration(dependencies.create("com.github.GTNewHorizons:TinkersConstruct:1.14.126-GTNH:dev"))
+    tinkers.transitive = false
+    sourceSets.test.java.srcDir("src/smoke/java")
+    tasks.named("runClient") {
+        dependsOn("testClasses")
+        classpath += sourceSets.test.output
+        systemProperty("qol.test.tinkers", tinkers.singleFile.absolutePath)
+        if (project.hasProperty("qolFindItJar")) {
+            systemProperty("qol.test.findit", project.file(project.property("qolFindItJar")).absolutePath)
+        }
+        if (project.hasProperty("qolGregTechJar")) {
+            systemProperty("qol.test.gregtech", project.file(project.property("qolGregTechJar")).absolutePath)
+        }
+        args("--width", "1920", "--height", "1009")
+    }
+}
